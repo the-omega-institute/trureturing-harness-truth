@@ -8,7 +8,7 @@ The publisher references the Engine, Scribe, Truth and test support projects in 
 
 ```sh
 git init scribe
-git -C scribe fetch --depth 1 https://github.com/the-omega-institute/trureturing-harness-scribe.git bba1b63abe13de59f7da12cf87ebf11ee3b49260
+git -C scribe fetch --depth 1 https://github.com/the-omega-institute/trureturing-harness-scribe.git aa596f55a357f933f406349d752374f2661ee6ef
 git -C scribe checkout --detach FETCH_HEAD
 dotnet restore --locked-mode tools/StrataLint.Cli/StrataLint.Cli.csproj
 dotnet build --no-restore -c Release tools/StrataLint.Cli/StrataLint.Cli.csproj
