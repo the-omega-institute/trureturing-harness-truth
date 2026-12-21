@@ -1,4 +1,17 @@
-# Start a Chrono Harness repository
+# Trureturing Truth publisher
+
+The [content repository](https://github.com/the-omega-institute/trureturing) supplies the selected source commit, report modules, Scribe resources and pinned native programs. Run `.github/scripts/truth_release/build.sh` from the content checkout with the release asset directory as its argument. The publisher reads its own Git HEAD for the producer commit. The protected workflow owns OCI authentication, attestations and the public mirror.
+
+The C# command, publication scripts and test fixtures come from [trureturing-tools at 0e56e6f](https://github.com/the-omega-institute/trureturing-tools/tree/0e56e6f036766abb85218fbe74b00b111200ee5e) under [LICENSE](LICENSE). This extraction retains the `truth-release` entry point, its required dependencies, `prepare` and `oci`, and the checks used by the host. The original producer repository name is retained for equivalence testing. Complete the producer identity transition in both packagers before switching production.
+
+```sh
+dotnet restore --locked-mode tools/StrataLint.Cli/StrataLint.Cli.csproj
+dotnet build --no-restore -c Release tools/StrataLint.Cli/StrataLint.Cli.csproj
+```
+
+Use the host's [offline verification workflow](https://github.com/the-omega-institute/trureturing/blob/dev/.github/workflows/truth-offline-verify.yml) for the five fixture paths, native executable pins and the four required xUnit comparisons. For the report suite use Python 3.11 or later with the host's pinned Inspector directory on `PYTHONPATH` and the Lean deposit executable in `TRUTH_RELEASE_NATIVE_ASSEMBLER`. Run `python3 -B .github/scripts/truth_release/test_report.py`.
+
+## Chrono Harness setup
 
 For several repositories, choose a Worktree installer and pinned worker that support `--scope`. On a trusted primary, run `CHRONO_WORKTREE_SCOPE=/absolute/scope.json mise run harness-setup`. Keep the file local and under your control. With no selection a fresh installation maintains this clone alone.
 
