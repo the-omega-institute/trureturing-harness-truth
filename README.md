@@ -2,7 +2,7 @@
 
 The [content repository](https://github.com/the-omega-institute/trureturing) supplies the selected source commit, report modules, Scribe resources and pinned native programs. Run `.github/scripts/truth_release/build.sh` from the content checkout with the release asset directory as its argument. The publisher reads its own Git HEAD for the producer commit. The protected workflow owns OCI authentication, attestations and the public mirror.
 
-The C# command, publication scripts and test fixtures come from [trureturing-tools at 0e56e6f](https://github.com/the-omega-institute/trureturing-tools/tree/0e56e6f036766abb85218fbe74b00b111200ee5e) under [LICENSE](LICENSE). This extraction retains the `truth-release` entry point, its required dependencies, `prepare` and `oci`, and the checks used by the host. The original producer repository name is retained for equivalence testing. Complete the producer identity transition in both packagers before switching production.
+The C# command, publication scripts and test fixtures come from [trureturing-tools at 0e56e6f](https://github.com/the-omega-institute/trureturing-tools/tree/0e56e6f036766abb85218fbe74b00b111200ee5e) under [LICENSE](LICENSE). This extraction retains the `truth-release` entry point, its required dependencies, `prepare` and `oci`, and the checks used by the host. New release manifests identify `the-omega-institute/trureturing-harness-truth` and its checked-out commit. Keep the managed and native writers pinned together.
 
 ```sh
 dotnet restore --locked-mode tools/StrataLint.Cli/StrataLint.Cli.csproj
