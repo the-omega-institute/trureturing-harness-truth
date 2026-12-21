@@ -9,7 +9,7 @@ namespace StrataLint.Cli;
 internal static class TruthReleaseCommand
 {
     private const string SourceRepository = "the-omega-institute/trureturing";
-    private const string ProducerRepository = "the-omega-institute/trureturing-tools";
+    private const string ProducerRepository = "the-omega-institute/trureturing-harness-truth";
 
     internal static ExplicitCommandResult Run(IRepositoryGateway repository,
         IReadOnlyList<string> arguments)

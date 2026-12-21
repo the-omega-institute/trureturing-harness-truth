@@ -24,6 +24,10 @@ public sealed partial class TruthReleaseCommandTests
         var oldDag = Path.Combine(dags.Path, "cold.md");
         var original = Run(fixture, prior.Path, [.. GreenTrustArguments(), "--dag-output", oldDag]);
         Assert.True(original.ExitCode == 0, original.Console.Error);
+        var producer = TruthReleaseManifestReader.Read(File.ReadAllText(
+            Path.Combine(prior.Path, TruthReleaseBundleWriter.ManifestFileName))).Producer;
+        Assert.Equal("the-omega-institute/trureturing-harness-truth", producer.PackageRepo);
+        Assert.Equal(ProducerCommit, producer.PackageCommit);
         var names = Directory.GetFiles(prior.Path).Select(Path.GetFileName).Order(StringComparer.Ordinal).ToArray();
         Assert.Equal(8, names.Length);
         File.WriteAllText(Path.Combine(prior.Path, "reuse.json"), "[]");
