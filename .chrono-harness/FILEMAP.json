@@ -1169,34 +1169,6 @@
           "to": "file:tools/tests/StrataLint.Tests/StrataLint.Tests.csproj"
         }
       ]
-    },
-    {
-      "path": ".gitmodules",
-      "owner": "host",
-      "surface": "membership",
-      "cost": "unmeasured",
-      "edges": [
-        {
-          "kind": "runtime-input",
-          "to": "file:scribe"
-        }
-      ]
-    },
-    {
-      "path": "scribe",
-      "owner": "host",
-      "surface": "membership",
-      "cost": "unmeasured",
-      "edges": [
-        {
-          "kind": "runtime-input",
-          "to": "file:tools/StrataLint.Cli/StrataLint.Cli.csproj"
-        },
-        {
-          "kind": "runtime-input",
-          "to": "file:tools/tests/StrataLint.Tests/StrataLint.Tests.csproj"
-        }
-      ]
     }
   ],
   "project_edges": [
