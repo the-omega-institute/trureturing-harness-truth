@@ -94,7 +94,9 @@ internal sealed partial class GitRepositoryGateway : IRepositoryGateway
     {
         var diff = GitRaw(["diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", fromCommit, toCommit, "--"],
             allowNonzero: true);
-        return diff.ExitCode == 0 ? ParseNulStrings(diff.StandardOutput).ToHashSet(StringComparer.Ordinal) : null;
+        return diff.ExitCode == 0
+            ? GitRepositorySnapshotReader.ParseNulStrings(diff.StandardOutput).ToHashSet(StringComparer.Ordinal)
+            : null;
     }
 
     public RawRepositorySnapshot ReadRevisionProjection(string revision, Func<string, bool> readContents,
@@ -260,21 +262,6 @@ internal sealed partial class GitRepositoryGateway : IRepositoryGateway
     private static string DecodeFailureText(byte[] bytes) =>
         Encoding.UTF8.GetString(bytes).Trim();
 
-    private static IEnumerable<string> ParseNulStrings(byte[] bytes) =>
-        SplitNul(bytes).Select(static item => StrictUtf8.GetString(item));
-
     private static bool IsObjectId(string value) =>
         value.Length is 40 or 64 && value.All(char.IsAsciiHexDigit);
-
-    private static IEnumerable<byte[]> SplitNul(byte[] bytes)
-    {
-        var start = 0;
-        for (var index = 0; index <= bytes.Length; index++)
-        {
-            if (index != bytes.Length && bytes[index] != 0) continue;
-            if (index > start) yield return bytes[start..index];
-            start = index + 1;
-        }
-    }
-
 }
