@@ -880,6 +880,22 @@
       }
     },
     {
+      "path": "Directory.Packages.props",
+      "owner": "host",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "runtime-input",
+          "to": "file:tools/StrataLint.Cli/StrataLint.Cli.csproj"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:tools/tests/StrataLint.Tests/StrataLint.Tests.csproj"
+        }
+      ]
+    },
+    {
       "path": "global.json",
       "owner": "host",
       "surface": "product",
