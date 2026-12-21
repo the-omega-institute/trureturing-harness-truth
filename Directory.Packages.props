@@ -1,0 +1,6 @@
+<Project>
+  <!-- The publisher owns its package versions even when checked out inside the content repository. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+</Project>

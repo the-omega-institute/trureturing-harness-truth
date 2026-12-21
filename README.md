@@ -4,7 +4,12 @@ The [content repository](https://github.com/the-omega-institute/trureturing) sup
 
 The C# command, publication scripts and test fixtures come from [trureturing-tools at 0e56e6f](https://github.com/the-omega-institute/trureturing-tools/tree/0e56e6f036766abb85218fbe74b00b111200ee5e) under [LICENSE](LICENSE). This extraction retains the `truth-release` entry point, its required dependencies, `prepare` and `oci`, and the checks used by the host. New release manifests identify `the-omega-institute/trureturing-harness-truth` and its checked-out commit. Keep the managed and native writers pinned together.
 
+The publisher references the Engine, Scribe, Truth and test support projects in a separate checkout under `scribe/`. The host checks out the same Scribe revision for these projects and the native exporter. For a fresh local checkout, run the following commands from the publisher root.
+
 ```sh
+git init scribe
+git -C scribe fetch --depth 1 https://github.com/the-omega-institute/trureturing-harness-scribe.git bba1b63abe13de59f7da12cf87ebf11ee3b49260
+git -C scribe checkout --detach FETCH_HEAD
 dotnet restore --locked-mode tools/StrataLint.Cli/StrataLint.Cli.csproj
 dotnet build --no-restore -c Release tools/StrataLint.Cli/StrataLint.Cli.csproj
 ```
