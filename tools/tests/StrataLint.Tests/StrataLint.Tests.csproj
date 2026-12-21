@@ -11,7 +11,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../StrataLint.Cli/StrataLint.Cli.csproj" />
-    <Compile Include="../../TestSupport/**/*.cs" />
+    <ProjectReference Include="../../../scribe/tools/TestSupport/StrataLint.TestSupport/StrataLint.TestSupport.csproj" />
+    <Compile Include="../../TestSupport/StrataLint.CliTestSupport/FrozenLedgerTestData.cs;../../TestSupport/StrataLint.ProcessTestSupport/TestGit.cs" />
     <Using Include="StrataLint.EngineeringScope" />
     <Using Include="StrataLint.Scribe" />
     <Using Include="StrataLint.TestSupport" />

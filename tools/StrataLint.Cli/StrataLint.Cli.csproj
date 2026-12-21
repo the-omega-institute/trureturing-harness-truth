@@ -11,12 +11,10 @@
     <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../StrataLint.Engine/**/*.cs;../StrataLint.Engineering/**/*.cs;../StrataLint.Lean/**/*.cs;../StrataLint.Runtime/**/*.cs;../StrataLint.Scribe/**/*.cs;../Trureturing.Truth/**/*.cs" />
+    <ProjectReference Include="../../scribe/tools/StrataLint.Scribe/StrataLint.Scribe.csproj" />
+    <Compile Include="../StrataLint.Lean/CommandResult.cs" />
     <Using Include="StrataLint.EngineeringScope" />
     <InternalsVisibleTo Include="StrataLint.Tests" />
     <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="9" />
-    <PackageReference Include="Tomlyn" Version="2.10.1" />
-    <PackageReference Include="Dunet" Version="1.16.2" />
-    <PackageReference Include="Pidgin" Version="3.5.1" />
   </ItemGroup>
 </Project>
