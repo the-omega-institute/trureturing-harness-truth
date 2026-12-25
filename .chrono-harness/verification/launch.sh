@@ -11,6 +11,8 @@ shift
 case "$asset" in
     ci-bootstrap-linux-x86_64) digest=75aefcb619047c891e98a909c88b6bccb25d9d53f3bbfb6c4f0507561c2e8b15 ;;
     ci-bootstrap-macos-aarch64) digest=c09ab75d50eef4ff2413df4cae1f739bb89c3f1c9a81e3e8e0f9d3fc3d5ee7ed ;;
+    chrono-host-bootstrap-linux-x86_64) digest=6e704a0f25ac767a26f1963e880ddfc2ea20e9f981ef1d64b8617bdca24475d3 ;;
+    chrono-host-bootstrap-macos-aarch64) digest=c6c5b67aa7ac1fd62bc0c714cef19ae3a8bd02194274b74b1e51252abb83af67 ;;
     link_observer.abi3.so-linux-x86_64) digest=cbd842c4d267559c6de863a54411940afcd7a6e022f459fa7b84b35ece4b14c5 ;;
     link_observer.abi3.so-macos-aarch64) digest=ca78f105b691a7fba82af36b42b35a6377a347e227444d285f4b34a6a5fcfce4 ;;
     observe-linux-link-linux-x86_64) digest=80470a8661acecd2d03b2312fd9ca996dad72c768b7c94ea73c537b5441687cf ;;
@@ -22,6 +24,8 @@ esac
 if [ "$asset" = "link_observer.abi3.so-$platform" ]; then
     # The calling interpreter owns the private directory and imports the extension.
     fetch_release_asset template v0.1.34 "$asset" "$digest" "${1:?missing extension directory}/link_observer.abi3.so"
+elif [ "$asset" = "chrono-host-bootstrap-$platform" ]; then
+    run_release_tool host-bootstrap v0.2.0 "$asset" "$digest" "$@"
 else
     run_release_tool template v0.1.34 "$asset" "$digest" "$@"
 fi
