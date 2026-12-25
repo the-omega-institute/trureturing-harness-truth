@@ -828,7 +828,24 @@
       "owner": "host",
       "surface": "product",
       "cost": "unmeasured",
-      "edges": []
+      "edges": [
+        {
+          "kind": "test-execution",
+          "to": "test:rust-proof-policy-tests"
+        }
+      ]
+    },
+    {
+      "path": ".github/scripts/truth_release/issue.sh",
+      "owner": "host",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "test-execution",
+          "to": "test:rust-proof-policy-tests"
+        }
+      ]
     },
     {
       "path": ".github/scripts/truth_release/publish.py",
@@ -1189,6 +1206,69 @@
           "to": "file:tools/tests/StrataLint.Tests/StrataLint.Tests.csproj"
         }
       ]
+    },
+    {
+      "path": "tools/truth-build/Cargo.lock",
+      "owner": "host",
+      "surface": "test",
+      "cost": "unmeasured",
+      "edges": []
+    },
+    {
+      "path": "tools/truth-build/Cargo.toml",
+      "owner": "host",
+      "surface": "test",
+      "cost": "unmeasured",
+      "edges": []
+    },
+    {
+      "path": "tools/truth-build/src/io.rs",
+      "owner": "host-registrations",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "test-execution",
+          "to": "test:rust-proof-policy-tests"
+        }
+      ],
+      "verification": {
+        "role": "program",
+        "roots": [
+          {
+            "path": "tools/truth-build/src/main.rs",
+            "operation": "verify.truth-build"
+          }
+        ]
+      }
+    },
+    {
+      "path": "tools/truth-build/src/main.rs",
+      "owner": "host-registrations",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "test-execution",
+          "to": "test:rust-proof-policy-tests"
+        }
+      ],
+      "verification": {
+        "role": "program",
+        "roots": [
+          {
+            "path": "tools/truth-build/src/main.rs",
+            "operation": "verify.truth-build"
+          }
+        ]
+      }
+    },
+    {
+      "path": "tools/truth-build/src/tests.rs",
+      "owner": "host",
+      "surface": "test",
+      "cost": "unmeasured",
+      "edges": []
     }
   ],
   "project_edges": [
@@ -1487,7 +1567,8 @@
     "test:rust-proof-policy-tests": {
       "operations": [
         "validate.rust-proofs",
-        "verify.template-setup"
+        "verify.template-setup",
+        "verify.truth-build"
       ],
       "timeout_seconds": 30,
       "output_limit_bytes": 65536

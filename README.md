@@ -2,6 +2,14 @@
 
 The [content repository](https://github.com/the-omega-institute/trureturing) supplies the selected source commit, report modules, Scribe resources and pinned native programs. Run `.github/scripts/truth_release/build.sh` from the content checkout with the release asset directory as its argument. The publisher reads its own Git HEAD for the producer commit. The protected workflow owns OCI authentication, attestations and the public mirror.
 
+### Scribe cache contract
+
+Use a stable content checkout and Rust 1.95.0 from the exporter setup. The [build entry](.github/scripts/truth_release/build.sh) restores the issuer and compiles the dependency-free [driver](tools/truth-build/src/main.rs). The report runs before the required source profile check. Without a nonempty `TRUTH_RELEASE_SCRIBE_CACHE`, Make receives no cache identity or receipt path.
+
+For cache use, the selected paths must be clean. Git must return matching complete records in its line and NUL formats. Only the original line records followed by the SDK version line go to `git hash-object --stdin`. Failures stop before Make. After a successful pack, issuance and local preparation, a nonempty receipt in the current temporary directory permits `scribe_cache_ready=true` on `GITHUB_OUTPUT`. The caller controls verification and remote saves. A later failure can leave a local pack, with no save signal.
+
+The registered strict Verus check covers the production transitions and byte checks. Process execution, Git and SDK observations, file I/O and the Scribe writer remain external. Existing archive verification does not enter the build driver. Run the driver tests with `cargo +1.95.0 test --offline --locked --manifest-path tools/truth-build/Cargo.toml` and a private `CARGO_TARGET_DIR`.
+
 The C# command, publication scripts and test fixtures come from [trureturing-tools at 0e56e6f](https://github.com/the-omega-institute/trureturing-tools/tree/0e56e6f036766abb85218fbe74b00b111200ee5e) under [LICENSE](LICENSE). This extraction retains the `truth-release` entry point, its required dependencies, `prepare` and `oci`, and the checks used by the host. New release manifests identify `the-omega-institute/trureturing-harness-truth` and its checked-out commit. Keep the managed and native writers pinned together.
 
 The publisher references the Engine, Scribe, Truth and test support projects in a separate checkout under `scribe/`. The host checks out the same Scribe revision for these projects and the native exporter. For a fresh local checkout, run the following commands from the publisher root.
