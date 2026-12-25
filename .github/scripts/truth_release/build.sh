@@ -15,9 +15,11 @@ issuer="$tool_root/tools/StrataLint.Cli/bin/Release/net10.0/StrataLint.dll"
 
 report="$temp/raw-lean-report.json"
 python3 -B "$scripts/report.py" "$report"
-pack="$temp/scribe-resources.zip"
 scribe_pin=.config/mise/conf.d/scribe.toml
-[[ -f "$scribe_pin" ]] || scribe_pin=Meta/tools-release.json
+if [[ ! -f "$scribe_pin" ]]; then
+  printf 'Missing Scribe profile: %s\n' "$scribe_pin" >&2
+  exit 1
+fi
 if [[ -n "${TRUTH_RELEASE_SCRIBE_CACHE:-}" ]]; then
   export TRUTH_RELEASE_SCRIBE_RECEIPT="$temp/scribe-cache-result"
   TRUTH_RELEASE_SCRIBE_INPUT="$(
@@ -25,13 +27,8 @@ if [[ -n "${TRUTH_RELEASE_SCRIBE_CACHE:-}" ]]; then
   )"
   export TRUTH_RELEASE_SCRIBE_INPUT
 fi
-if [[ "$scribe_pin" != Meta/tools-release.json ]]; then
-  make scribe-release
-  pack=Generated/scribe-release/scribe-resources.zip
-else
-  dotnet run --project tools/StrataLint.Scribe/StrataLint.Scribe.csproj --configuration Release -- \
-    resources pack --out "$pack"
-fi
+make scribe-release
+pack=Generated/scribe-release/scribe-resources.zip
 digest="$(unzip -p "$pack" manifest.json | jq -er .totalSha256)"
 if [[ -f "$temp/scribe-cache-result" ]]; then
   cat "$temp/scribe-cache-result"
