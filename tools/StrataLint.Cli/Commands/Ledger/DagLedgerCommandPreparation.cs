@@ -1,6 +1,3 @@
-using System.Collections.Immutable;
-using StrataLint.Engine;
-
 namespace StrataLint.Cli;
 
 internal static class DagLedgerCommandPreparation
@@ -27,15 +24,4 @@ internal static class DagLedgerCommandPreparation
     /// rethrown in its place.
     internal sealed class RepositoryUnavailableException(Exception inner)
         : Exception("repository could not be read", inner);
-
-    internal static AcceptedLeanClosure ValidateLean(
-        RepositorySnapshot snapshot,
-        LeanAxiomReport report) =>
-        LeanClosureValidator.Validate(snapshot, report) switch
-        {
-            LeanValidationOutcome.Accepted accepted => accepted.Capability,
-            LeanValidationOutcome.InfrastructureFailure failure =>
-                throw new InvalidOperationException(failure.Message),
-        };
-
 }

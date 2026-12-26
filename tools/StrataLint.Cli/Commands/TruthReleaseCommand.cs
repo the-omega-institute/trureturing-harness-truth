@@ -34,50 +34,26 @@ internal static class TruthReleaseCommand
             using var rawLeanReport = File.OpenRead(options.CandidateLeanReport);
             var report = RawLeanReportArtifact.ReadForPublication(rawLeanReport, snapshot, out var rawLeanReportDigest);
             var prior = TruthReleaseBase.Open(options.BaseRelease, options.ProducerPackageCommit, identity.Revision, repository);
-            var closure = options.NativeClosure is { } checker
-                ? LeanClosureValidator.ValidatePublication(checker, snapshot, report)
-                : DagLedgerCommandPreparation.ValidateLean(snapshot, report);
+            var closure = LeanClosureValidator.ValidatePublication(options.NativeClosure, snapshot, report);
             var truth = new TruthContext(snapshot, closure, report);
-            var states = options.NativeClosure is { } projector
-                ? LeanClosureValidator.PublicationStates(projector, snapshot, truth.Lean)
-                : LeanTruthStates.Resolve(snapshot, truth.Lean);
+            var states = LeanClosureValidator.PublicationStates(options.NativeClosure, snapshot, closure);
             var sourceTree = Bare(identity.TreeOid);
-            var projection = TruthDagProjectionAssembler.Build(truth.Snapshot, truth.Lean, states,
-                options.NativeTopology is { } topology ? request => NativeTruthExport.Projection(topology, "topology", request) : null);
-            ImmutableArray<byte> truthExportBytes;
-            TruthExportModel truthExport;
-            if (options.NativeExporter is { } exporter)
-            {
-                FrozenContentAddress.ValidateStateEvidence(truth.Snapshot, truth.Lean, states);
-                rawLeanReport.Position = 0;
-                truthExportBytes = NativeTruthExport.Generate(exporter, snapshot, projection,
-                    rawLeanReport, identity.Revision, sourceTree);
-                truthExport = TruthExportJsonReader.ReadOwned(truthExportBytes.AsMemory());
-            }
-            else
-            {
-                truthExport = ProjectClosedTruth(truth, states, prior, identity.Revision, sourceTree);
-                truthExportBytes = TruthExportJsonWriter.Write(truthExport);
-            }
+            var projection = TruthDagProjectionAssembler.Build(snapshot, closure, states,
+                request => NativeTruthExport.Projection(options.NativeExporter, "topology", request));
+            FrozenContentAddress.ValidateStateEvidence(snapshot, closure, states);
+            rawLeanReport.Position = 0;
+            var truthExportBytes = NativeTruthExport.Generate(options.NativeExporter, snapshot, projection,
+                rawLeanReport, identity.Revision, sourceTree);
+            var truthExport = TruthExportJsonReader.ReadOwned(truthExportBytes.AsMemory());
             var truthGraph = AssembleTruthGraph(
-                contentHashes, truth, projection, rawLeanReportDigest, suppliedDefinitions, options.NativeGraph,
-                options.NativeDocuments, out var unresolvedReferences);
-            ImmutableArray<byte> truthGraphBytes;
-            if (options.NativeGraph is { } graphWriter)
-            {
-                truthGraphBytes = NativeTruthExport.Graph(graphWriter, truthGraph, truthExport, prior?.ReusedGraphNodes);
-                var marked = TruthGraphJsonReader.ReadOwned(truthGraphBytes.AsMemory());
-                if (marked.Provenance != truthGraph.Provenance || marked.Truth.Nodes.Length != truthGraph.Truth.Nodes.Length)
-                    throw new FormatException("Truth graph writer returned a different projection.");
-                truthGraph = marked;
-            }
-            else
-            {
-                truthGraph = TruthGraphModelBuilder.WithDeclarationMarkers(truthGraph, truthExport, prior?.ReusedGraphNodes);
-                truthGraphBytes = TruthGraphJsonWriter.Write(truthGraph);
-            }
-            var dagMarkdownBytes = CanonicalDagWriter.Write(projection, truthGraph.Truth);
-            var blueprintIndexBytes = BlueprintIndexAssembler.Assemble(snapshot, prior, options.NativeReuse);
+                contentHashes, truth, projection, rawLeanReportDigest, suppliedDefinitions, options.NativeExporter, out var unresolvedReferences);
+            var truthGraphBytes = NativeTruthExport.Graph(options.NativeExporter, truthGraph, truthExport);
+            var marked = TruthGraphJsonReader.ReadOwned(truthGraphBytes.AsMemory());
+            if (marked.Provenance != truthGraph.Provenance || marked.Truth.Nodes.Length != truthGraph.Truth.Nodes.Length
+                || !marked.Truth.Edges.SequenceEqual(truthGraph.Truth.Edges)
+                || !marked.Truth.OpenBlockers.SequenceEqual(truthGraph.Truth.OpenBlockers))
+                throw new FormatException("Truth graph writer returned a different projection.");
+            var blueprintIndexBytes = BlueprintIndexAssembler.Assemble(snapshot, prior, options.NativeExporter);
             var sourceSnapshot = SourceSnapshotAssembler.Assemble(
                 snapshot,
                 identity,
@@ -85,9 +61,8 @@ internal static class TruthReleaseCommand
                 options.ProducerPackageCommit,
                 truthGraphBytes,
                 rawLeanReportDigest,
-                dagMarkdownBytes,
                 truthExportBytes,
-                options.NativeSnapshot);
+                options.NativeExporter);
             rawLeanReport.Position = 0;
             var bundle = new TruthReleaseBundleInput(
                     sourceSnapshot,
@@ -105,18 +80,11 @@ internal static class TruthReleaseCommand
                 {
                     ManifestSchema = TruthReleaseManifestReader.ScheduledSchema,
                 };
-            var digest = options.NativeBundler is { } bundler
-                ? NativeTruthExport.WriteBundle(bundler, options.OutDirectory, bundle, rawLeanReport)
-                : TruthReleaseBundleWriter.WriteBundle(options.OutDirectory, bundle, rawLeanReport);
-            if (options.DagOutput is not null)
-            {
-                using var dagOutput = new FileStream(options.DagOutput, FileMode.CreateNew, FileAccess.Write);
-                dagOutput.Write(dagMarkdownBytes.AsSpan());
-            }
+            var digest = NativeTruthExport.WriteBundle(options.NativeExporter, options.OutDirectory, bundle, rawLeanReport);
             return new ExplicitCommandResult(
                 0,
                 $"TRUTH_RELEASE release_digest={digest} source_commit={identity.Revision} "
-                    + $"reused_export_nodes={prior?.ReusedGraphNodes.Count ?? 0} unresolved_references={unresolvedReferences} out={Path.GetFullPath(options.OutDirectory)}\n",
+                    + $"unresolved_references={unresolvedReferences} out={Path.GetFullPath(options.OutDirectory)}\n",
                 string.Empty);
         }
         catch (Exception exception) when (
@@ -135,50 +103,25 @@ internal static class TruthReleaseCommand
         }
     }
 
-    private static TruthExportModel ProjectClosedTruth(TruthContext truth, ImmutableDictionary<RepoPath, TruthState> states,
-        TruthReleaseBase? prior, string revision, string sourceTree)
-    {
-        var frozen = FrozenStateCatalog.Load(truth.Snapshot, prior?.Changes);
-        var adjacency = LeanImportAdjacency.BuildFromSources(truth.Snapshot);
-        FrozenContentAddress.ValidateStateEvidence(truth.Snapshot, truth.Lean, states);
-        var nodes = ImmutableArray.CreateBuilder<TruthExportNode>();
-        FrozenNodeId? Reuse(RepoPath path, ImmutableArray<FrozenNodeId> prerequisites)
-        {
-            if (prior?.Reuse(path, prerequisites) is not { } previous) return null;
-            nodes.Add(previous);
-            return FrozenNodeId.Create(previous.FrozenNodeId);
-        }
-        FrozenContentAddress.VisitClosed(truth.Lean, states, adjacency, prior is null ? null : Reuse, material =>
-        {
-            var record = frozen.Records.GetValueOrDefault(material.RepoPath);
-            if (record is null && prior is not null && FrozenStatePath.TryFromModulePath(material.RepoPath, out var statePath)
-                && truth.Snapshot.Files.TryGetValue(statePath, out var stateFile))
-                record = FrozenStateRecordLoader.Load(stateFile);
-            nodes.Add(TruthExportProjection.ProjectNode(material, record is not null, record, truth.Report));
-        });
-        return TruthExportModel.Create(nodes.ToImmutable(), revision, sourceTree);
-    }
-
     private static TruthGraphExportModel AssembleTruthGraph(
         IReadOnlyDictionary<string, ReadOnlyMemory<byte>> contentHashes,
         TruthContext truth,
         TruthDagProjection projection,
         string rawLeanReportDigest,
-        IReadOnlyList<DocumentDefinition> suppliedDefinitions, string? graphWriter, string? documentSelector,
+        IReadOnlyList<DocumentDefinition> suppliedDefinitions, string graphWriter,
         out int unresolvedReferences)
     {
         var documents = suppliedDefinitions.Select(static definition => definition.RelativePath.Value);
         var provenance = new TruthGraphProvenance(
-            graphWriter is null ? SnapshotContentDigest.ComputeContentHashes(contentHashes, documents)
-                : NativeTruthExport.ContentDigest(graphWriter, contentHashes, documents),
+            NativeTruthExport.ContentDigest(graphWriter, contentHashes, documents),
             rawLeanReportDigest);
         return TruthGraphModelBuilder.Create(
             projection,
             provenance,
             suppliedDefinitions,
             DeclarationCatalog.Create(truth.Report),
-            out unresolvedReferences, documentSelector is null ? null :
-                request => NativeTruthExport.Projection(documentSelector, "documents", request));
+            out unresolvedReferences,
+            request => NativeTruthExport.Projection(graphWriter, "documents", request));
     }
 
     internal static bool IsReleaseInput(string path) =>
@@ -212,15 +155,8 @@ internal static class TruthReleaseCommand
         }
 
         string? outDirectory = null;
-        string? dagOutput = null;
         string? baseRelease = null;
         string? nativeExporter = null;
-        string? nativeBundler = null;
-        string? nativeSnapshot = null;
-        string? nativeReuse = null;
-        string? nativeGraph = null;
-        string? nativeTopology = null;
-        string? nativeDocuments = null;
         string? nativeClosure = null;
         string? candidateLeanReport = null;
         string? producerPackageCommit = null;
@@ -242,32 +178,11 @@ internal static class TruthReleaseCommand
                 case "--native-exporter" when nativeExporter is null:
                     nativeExporter = value;
                     break;
-                case "--native-documents" when nativeDocuments is null:
-                    nativeDocuments = value;
-                    break;
-                case "--native-topology" when nativeTopology is null:
-                    nativeTopology = value;
-                    break;
-                case "--native-graph" when nativeGraph is null:
-                    nativeGraph = value;
-                    break;
-                case "--native-reuse" when nativeReuse is null:
-                    nativeReuse = value;
-                    break;
-                case "--native-snapshot" when nativeSnapshot is null:
-                    nativeSnapshot = value;
-                    break;
-                case "--native-bundler" when nativeBundler is null:
-                    nativeBundler = value;
-                    break;
                 case "--native-closure" when nativeClosure is null:
                     nativeClosure = value;
                     break;
                 case "--base-release" when baseRelease is null:
                     baseRelease = value;
-                    break;
-                case "--dag-output" when dagOutput is null:
-                    dagOutput = value;
                     break;
                 case "--out" when outDirectory is null:
                     outDirectory = value;
@@ -299,7 +214,7 @@ internal static class TruthReleaseCommand
             }
         }
 
-        if (outDirectory is null
+        if (outDirectory is null || nativeExporter is null || nativeClosure is null
             || candidateLeanReport is null
             || producerPackageCommit is null
             || producedAt is null
@@ -322,7 +237,6 @@ internal static class TruthReleaseCommand
         options = new TruthReleaseArguments(
             outDirectory,
             baseRelease,
-            dagOutput,
             candidateLeanReport,
             producerPackageCommit,
             producedAt,
@@ -333,12 +247,6 @@ internal static class TruthReleaseCommand
             scribePackPath,
             scribePackDigest,
             nativeExporter,
-            nativeBundler,
-            nativeSnapshot,
-            nativeReuse,
-            nativeGraph,
-            nativeTopology,
-            nativeDocuments,
             nativeClosure);
         return true;
     }
@@ -363,7 +271,7 @@ internal static class TruthReleaseCommand
     private static ExplicitCommandResult Usage() => new(
         1,
         string.Empty,
-        "USAGE: StrataLint truth-release --out DIR [--base-release DIR] [--native-exporter FILE] [--native-bundler FILE] [--native-snapshot FILE] [--native-reuse FILE] [--native-graph FILE] [--native-topology FILE] [--native-documents FILE] [--native-closure FILE] [--dag-output FILE] --candidate-lean-report FILE "
+        "USAGE: StrataLint truth-release --out DIR [--base-release DIR] --native-exporter FILE --native-closure FILE --candidate-lean-report FILE "
             + "--producer-package-commit COMMIT --produced-at TIMESTAMP "
             + "--commit-on-protected-dev true|false "
             + "[--required-check NAME=CONCLUSION] "
@@ -378,19 +286,12 @@ internal static class TruthReleaseCommand
     private readonly record struct TruthReleaseArguments(
         string OutDirectory,
         string? BaseRelease,
-        string? DagOutput,
         string CandidateLeanReport,
         string ProducerPackageCommit,
         string ProducedAt,
         TruthReleaseTrust Trust,
         string ScribePackPath,
         string ScribePackDigest,
-        string? NativeExporter,
-        string? NativeBundler,
-        string? NativeSnapshot,
-        string? NativeReuse,
-        string? NativeGraph,
-        string? NativeTopology,
-        string? NativeDocuments,
-        string? NativeClosure);
+        string NativeExporter,
+        string NativeClosure);
 }

@@ -13,16 +13,16 @@ internal static class BlueprintIndexAssembler
     private const string SourceSuffix = ".scribe.cs";
     private const string ProjectionSuffix = ".md";
 
-    internal static ImmutableArray<byte> Assemble(RepositorySnapshot snapshot, TruthReleaseBase? prior = null,
-        string? nativeReuse = null)
+    internal static ImmutableArray<byte> Assemble(RepositorySnapshot snapshot, TruthReleaseBase? prior,
+        string nativeReuse)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         Dictionary<string, JsonElement>? reusable = null;
-        var plan = prior is not null && nativeReuse is not null ? ReadPlan(nativeReuse, prior.Changes) : null;
-        if (prior is not null && (plan is null ? !prior.Changes.Any(FileMapDocuments.IsPolicyPath) : plan.Mode != "rebuild"))
+        var plan = prior is not null ? ReadPlan(nativeReuse, prior.Changes) : null;
+        if (prior is not null && plan is not null && plan.Mode != "rebuild")
         {
             var bytes = File.ReadAllBytes(Path.Combine(prior.DirectoryPath, TruthReleaseBundleWriter.BlueprintIndexFileName));
-            if (plan is null ? !prior.Changes.Any(IsBlueprintInput) : plan.Mode == "reuse")
+            if (plan.Mode == "reuse")
                 return ImmutableArray.Create(bytes);
             using var index = JsonDocument.Parse(bytes);
             reusable = index.RootElement.GetProperty("entries").EnumerateArray()
@@ -64,9 +64,7 @@ internal static class BlueprintIndexAssembler
                 throw new FormatException($"Blueprint source has invalid or duplicate gid: {gid}");
             }
 
-            if (reusable is not null && (plan is null
-                    ? !prior!.Changes.Contains(sourcePath) && !prior.Changes.Contains(projectionPath)
-                    : !plan.Affected.Contains(gid))
+            if (reusable is not null && plan is not null && !plan.Affected.Contains(gid)
                 && reusable.TryGetValue(gid, out var previous))
                 return previous;
             var projection = RequiredFile(snapshot, projectionPath);
@@ -117,10 +115,6 @@ internal static class BlueprintIndexAssembler
             throw new InvalidOperationException("Could not execute the selected Blueprint reuse selector.", error);
         }
     }
-
-    private static bool IsBlueprintInput(string path) =>
-        path.StartsWith(SourcePrefix, StringComparison.Ordinal)
-        && (path.EndsWith(SourceSuffix, StringComparison.Ordinal) || path.EndsWith(ProjectionSuffix, StringComparison.Ordinal));
 
     private static object Artifact(RepositoryFile file) => new
     {
