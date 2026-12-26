@@ -4,7 +4,23 @@ pub(crate) use codec::*;
 #[cfg(not(verus_keep_ghost))]
 mod codec {
     use crate::*;
+    use policy::Stage;
     use report::Report;
+    use std::io::Seek;
+    pub(crate) struct Sequence(pub Stage);
+    impl Sequence {
+        // verus-boundary c8e754f090af51a6e762ac0198069269f72ddb4cdc6362df7a0a06ccb66671ee Execute the selected I/O operation and supply its Result to the verified transition.
+        pub(crate) fn perform<T>(
+            &mut self,
+            step: Stage,
+            f: impl FnOnce() -> Result<T>,
+        ) -> Result<T> {
+            ensure(policy::ready(self.0, step), "unexpected issuance step")?;
+            let observed = f();
+            self.0 = policy::after(step, observed.is_ok());
+            observed
+        }
+    }
     use serde_json::value::RawValue;
     use source::Source;
     use std::collections::{BTreeMap, BTreeSet};
@@ -109,16 +125,17 @@ mod codec {
         Ok(bytes)
     }
 
-    // verus-boundary a44e5c133eb13c60ae065c482c946b259ada25bc155acce63c86d3ae0037145f Frame the five payload streams for the writer and read the publication record.
+    // verus-boundary ba684022acc6c5c6f65eb741060cf97515fadcdb99a5f20f4d74da656ae170eb Frame the five payload streams for the writer and read the publication record.
     fn issue(
         tmp: &Path,
         s: &Source,
         writer: &Path,
         producer: &str,
         payloads: [&[u8]; 4],
+        report: &mut File,
     ) -> Result<String> {
         let bundle = tmp.join("bundle");
-        let mut report = File::open(tmp.join("raw-lean-report.json"))?;
+        report.rewind()?;
         let mut lengths: Vec<_> = payloads.iter().map(|v| v.len() as u64).collect();
         lengths.push(report.metadata()?.len());
         let header = json!({"source_commit":s.commit,"source_tree":s.tree,"producer_commit":producer,
@@ -132,7 +149,7 @@ mod codec {
                 for data in payloads {
                     w.write_all(data)?;
                 }
-                std::io::copy(&mut report, w)?;
+                std::io::copy(report, w)?;
                 Ok(())
             },
         )?;
@@ -153,69 +170,86 @@ mod codec {
         Ok(digest)
     }
 
-    // verus-boundary a58f86bab956eb5118043e3bd7023e859f706eb9d340455c944c64b8fe495798 Run the selected subprocesses with private paths and bind their returned payloads.
+    // verus-boundary 57a7f8355bc1cee18330f120d83f5420243af11e3bfbabac49940fd4db858e11 Run the selected subprocesses with private paths and bind their returned payloads.
     pub fn run(tmp: &Path, producer: &str, writer: &Path, reader: &Path) -> Result<()> {
         ensure(
             source::id(producer, 40) && writer.is_absolute() && reader.is_absolute(),
             "invalid producer or writer selection",
         )?;
-        let source = Source::read(tmp)?;
-        let r = report::read(&source, tmp, reader)?;
-        let (truth, root) = topology::assemble(&source, &r, writer, tmp)?;
-        let (docs, joins, missed) = documents::read(
-            &source,
-            &r,
-            writer,
-            Path::new("Generated/scribe-release/scribe-resources.zip"),
-        )?;
+        let mut seq = Sequence(Stage::Source);
+        let mut raw = File::open(tmp.join("raw-lean-report.json"))?;
+        let source = seq.perform(Stage::Source, || Source::read(tmp))?;
+        let r = seq.perform(Stage::Report, || report::read(&source, tmp, reader, &raw))?;
+        let (truth, root) = seq.perform(Stage::Topology, || {
+            topology::assemble(&source, &r, writer, tmp)
+        })?;
+        let (docs, joins, missed) = seq.perform(Stage::Documents, || {
+            documents::read(
+                &source,
+                &r,
+                writer,
+                Path::new("Generated/scribe-release/scribe-resources.zip"),
+            )
+        })?;
         let content = content(&source, &docs, writer)?;
         let model = json!({"schema":"stratalint.truth-graph.v1","schema_version":1,"truth":truth,"documents":docs,"joins":joins,
         "deferred_layers":["digestion"],"provenance":{"dependency_granularity":"module-import","lean_report_digest":r.sha,
         "snapshot":{"content_digest":content,"materializer":"repository-snapshot-v1"},"truth_root_sha256":root}});
         let export = tmp.join("export.json");
-        ensure(
-            Command::new(writer)
-                .arg(tmp.join("frozen"))
-                .arg(tmp.join("frozen-imports.json"))
-                .arg(tmp.join("raw-lean-report.json"))
-                .arg(&source.commit)
-                .arg(&source.tree)
-                .arg(&export)
-                .status()?
-                .success(),
-            "declaration export failed",
-        )?;
+        raw.rewind()?;
+        seq.perform(Stage::Export, || {
+            ensure(
+                Command::new(writer)
+                    .arg(tmp.join("frozen"))
+                    .arg(tmp.join("frozen-imports.json"))
+                    .arg("-")
+                    .stdin(raw.try_clone()?)
+                    .arg(&source.commit)
+                    .arg(&source.tree)
+                    .arg(&export)
+                    .status()?
+                    .success(),
+                "declaration export failed",
+            )
+        })?;
         let data = fs::read(export)?;
-        let marked = graph(&source, &r, writer, &data, &model)?;
-        let index = index::build(&source, writer, producer)?;
+        let marked = seq.perform(Stage::Graph, || graph(&source, &r, writer, &data, &model))?;
+        let index = seq.perform(Stage::Index, || index::build(&source, writer, producer))?;
         let inputs = json!({
         "source_repo":"the-omega-institute/trureturing","source_commit":source.commit,"source_tree":source.tree,
         "producer_package_commit":producer,"toolchain":source.get("lean-toolchain")?,"manifest":source.get("lake-manifest.json")?,
         "truth_graph_sha256":digest(&marked),"raw_lean_report_sha256":r.sha,
         "dag_md_sha256":digest(b""),"declarations_sha256":digest(&data)});
-        let snapshot = request(writer, "snapshot", &serde_json::to_vec(&inputs)?)?;
-        let observed: Value = serde_json::from_slice(&snapshot)?;
-        ensure(
-            policy::snapshot(
-                observed["schema"] == "source-snapshot"
-                    && ["source_repo", "source_commit", "source_tree"]
-                        .iter()
-                        .all(|&k| observed[k] == inputs[k]),
-                observed["truth_graph_sha256"] == inputs["truth_graph_sha256"],
-                observed["raw_lean_report_sha256"] == inputs["raw_lean_report_sha256"],
-                observed["declarations_sha256"] == inputs["declarations_sha256"],
-                observed["dag_md_sha256"] == inputs["dag_md_sha256"],
-                observed["producer_package_commit"] == inputs["producer_package_commit"],
-            ),
-            "misdirected source snapshot",
-        )?;
-        let release = issue(
-            tmp,
-            &source,
-            writer,
-            producer,
-            [&snapshot, &marked, &data, &index],
-        )?;
+        let snapshot = seq.perform(Stage::Snapshot, || {
+            let snapshot = request(writer, "snapshot", &serde_json::to_vec(&inputs)?)?;
+            let observed: Value = serde_json::from_slice(&snapshot)?;
+            ensure(
+                policy::snapshot(
+                    observed["schema"] == "source-snapshot"
+                        && ["source_repo", "source_commit", "source_tree"]
+                            .iter()
+                            .all(|&k| observed[k] == inputs[k]),
+                    observed["truth_graph_sha256"] == inputs["truth_graph_sha256"],
+                    observed["raw_lean_report_sha256"] == inputs["raw_lean_report_sha256"],
+                    observed["declarations_sha256"] == inputs["declarations_sha256"],
+                    observed["dag_md_sha256"] == inputs["dag_md_sha256"],
+                    observed["producer_package_commit"] == inputs["producer_package_commit"],
+                ),
+                "misdirected source snapshot",
+            )?;
+            Ok(snapshot)
+        })?;
+        let release = seq.perform(Stage::Bundle, || {
+            issue(
+                tmp,
+                &source,
+                writer,
+                producer,
+                [&snapshot, &marked, &data, &index],
+                &mut raw,
+            )
+        })?;
+        ensure(seq.0 == Stage::Complete, "incomplete publication")?;
         println!("TRUTH_RELEASE release_digest={release} source_commit={} unresolved_references={missed} out={}",source.commit,tmp.join("bundle").display());
         Ok(())
     }

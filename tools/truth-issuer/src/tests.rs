@@ -50,7 +50,7 @@ fn source_headers_ignore_body_and_comments() {
 }
 #[test]
 fn invalid_frozen_measurement_does_not_poison_retry() {
-    let record=format!("{{\"statement_id\":\"sha256:{}\",\"declarations\":[{{\"declaration_name_key\":\"ns(n0,2:α)\",\"kind\":\"theorem\",\"axioms\":[\"propext\"]}}]}}\n","1".repeat(64));
+    let record=format!("{{\"statement_id\":\"sha256:{}\",\"declarations\":[{{\"declaration_name_key\":\"ns(n0,2:\\u03B1)\",\"kind\":\"theorem\",\"axioms\":[\"propext\"]}}]}}\n","1".repeat(64));
     let valid = |text: &str| source::frozen_record("D5/A.lean.json", text.as_bytes()).is_ok();
     assert!(valid(&record));
     for invalid in [
@@ -58,6 +58,7 @@ fn invalid_frozen_measurement_does_not_poison_retry() {
         record.replace("propext", "sorryAx"),
         record.replace("theorem", "unknown"),
         record.trim_end().to_string(),
+        record.replace("\n", " \n"),
     ] {
         assert!(!valid(&invalid));
     }
@@ -97,6 +98,49 @@ fn publication_coordinates_must_all_match() {
         assert_eq!(
             policy::publication(m & 1 != 0, m & 2 != 0, m & 4 != 0, m & 8 != 0, m & 16 != 0),
             m == 31
+        );
+    }
+}
+#[test]
+fn claim_and_result_must_bind_the_same_header() {
+    let header="/- GID: D5/Proof\n   generality: I\n   mirror-B: none\n   mirror-E: none\n   anchors: []\n   utility: kind=checker; basis=refutes=gid:D5/Proof.a; result=D5/Proof.b; claim=D5/Proof.a\n   digest: proof -/\n-- D5/Proof.c";
+    assert!(report::refutes(header, "D5/Proof.a", "D5/Proof.b"));
+    assert!(!report::refutes(header, "D5/Proof.a", "D5/Proof.a"));
+    assert!(!report::refutes(header, "D5/Proof.a", "D5/Proof.c"));
+    assert!(!report::refutes(header, "D5/Proof.b", "D5/Proof.a"));
+}
+#[test]
+fn first_segment_may_have_a_wildcard() {
+    let p = "Blue*print/D5/S0/**/*.scribe.cs";
+    assert!(index::candidate(p) && index::matches(p, "Blueprint/D5/S0/A.scribe.cs"));
+}
+#[test]
+fn child_failure_stops_issuance_and_new_attempt_recovers() {
+    use policy::Stage::*;
+    let steps = [
+        Source, Report, Topology, Documents, Export, Graph, Index, Snapshot, Bundle,
+    ];
+    for failure in 0..=steps.len() {
+        let mut sequence = issuer::Sequence(Source);
+        for (i, stage) in steps.iter().enumerate() {
+            let result = sequence.perform(*stage, || ensure(i != failure, "child failed"));
+            if i == failure {
+                assert!(result.is_err());
+                assert_eq!(sequence.0, Rejected);
+                assert!(sequence
+                    .perform(Bundle, || -> Result<()> { panic!("must not publish") })
+                    .is_err());
+                break;
+            }
+            result.unwrap();
+        }
+        assert_eq!(
+            sequence.0,
+            if failure == steps.len() {
+                Complete
+            } else {
+                Rejected
+            }
         );
     }
 }

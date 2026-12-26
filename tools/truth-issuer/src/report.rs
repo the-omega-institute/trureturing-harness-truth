@@ -88,6 +88,58 @@ mod codec {
         }
     }
 
+    // verus-boundary d702347a6daf6421831ee17618cc853eaed9bdf4f4a58cf972517d32dab96e7e Extract utility fields from the Lean header for the refutation binding.
+    pub(crate) fn refutes(text: &str, claim: &str, result: &str) -> bool {
+        let mut lines = text.lines();
+        let fields = [
+            "/- GID: ",
+            "   generality: ",
+            "   mirror-B: ",
+            "   mirror-E: ",
+            "   anchors: ",
+        ];
+        if fields
+            .iter()
+            .any(|p| !lines.next().is_some_and(|l| l.starts_with(p)))
+        {
+            return false;
+        }
+        let Some(utility) = lines.next().and_then(|l| l.strip_prefix("   utility: ")) else {
+            return false;
+        };
+        if !lines
+            .next()
+            .is_some_and(|l| l.starts_with("   digest: ") && l.ends_with(" -/"))
+        {
+            return false;
+        }
+        let parts: Vec<_> = utility.split("; ").collect();
+        if !(4..=6).contains(&parts.len()) {
+            return false;
+        }
+        let optional = &parts[2..parts.len() - 2];
+        let layout = match optional {
+            [] => true,
+            [one] => one.starts_with("instance=") || one.starts_with("premises="),
+            [a, b] => a.starts_with("instance=") && b.starts_with("premises="),
+            _ => false,
+        };
+        policy::refutation(
+            layout
+                && matches!(
+                    parts[0],
+                    "kind=bounded-enumeration"
+                        | "kind=checker"
+                        | "kind=numeric-reduction"
+                        | "kind=certified-instance"
+                ),
+            parts[1]
+                .strip_prefix("basis=refutes=")
+                .is_some_and(|v| !v.is_empty()),
+            parts[parts.len() - 1].strip_prefix("claim=") == Some(claim),
+            parts[parts.len() - 2].strip_prefix("result=") == Some(result),
+        )
+    }
     struct Rows<'a> {
         source: &'a Source,
         report: &'a mut Report,
@@ -96,7 +148,7 @@ mod codec {
         paths: &'a mut Vec<String>,
     }
     impl Rows<'_> {
-        // verus-boundary 81c27f1f414a594fa78f533e83debae121aa6cca46bd7cfd3a1894798b2f2b6c Decode report facts and stream each admitted row to both Lean protocols.
+        // verus-boundary d27ed8e3b5de16cde9200f63c08ff50c1869fde02cfc90b84338a64a02aef3b5 Decode report facts and stream each admitted row to both Lean protocols.
         fn consume(&mut self, r: Row, previous: &str) -> Result<String> {
             let path = &r.source_path;
             let bytes = self.source.get(path)?;
@@ -124,8 +176,7 @@ mod codec {
                     gid.rsplit_once('.')
                         .is_some_and(|(g, _)| claim == format!("{g}.lean"))
                         && fact["is_closed_negation"].is_boolean()
-                        && bytes.contains(gid)
-                        && bytes.contains(result)
+                        && refutes(bytes, gid, result)
                         && self.source.hashes.get(claim).is_some_and(|hash| {
                             fact["claim_source_sha256"] == format!("sha256:{hash}")
                         }),
@@ -229,11 +280,11 @@ mod codec {
             Ok(n)
         }
     }
-    // verus-boundary b51fcb191f75d77387eedb8587c929a54965ae2341f6ab94847019e3c50739c2 Decode the published report framing while measuring its bytes.
-    fn stream(rows: Rows<'_>, path: &Path) -> Result<String> {
+    // verus-boundary 7f16d0ee573d2f90d9fd02f41187d2c574d5f1730a3f988524c145d57c4ecee7 Decode the published report framing while measuring its bytes.
+    fn stream(rows: Rows<'_>, raw: &File) -> Result<String> {
         use serde::Deserializer;
         let mut data =
-            BufReader::with_capacity(256 * 1024, Measured(File::open(path)?, Sha256::new()));
+            BufReader::with_capacity(256 * 1024, Measured(raw.try_clone()?, Sha256::new()));
         let mut prefix = [0; 12];
         data.read_exact(&mut prefix)?;
         ensure(&prefix == b"{\"modules\": ", "wrong report header")?;
@@ -285,8 +336,8 @@ mod codec {
             &format!("missing evidence for {path}"),
         )
     }
-    // verus-boundary 5d62b49f2534660ea4bf804cdc3f58f15227c8bec2a56cae9c1d0c2dc635cb3a Drive both Lean processes and decode their ordered receipts.
-    pub fn read(s: &Source, tmp: &Path, bin: &Path) -> Result<Report> {
+    // verus-boundary 409657616c346909ec5b6152b1da7bcb143bc4444f50626554fddbf6eaa77155 Drive both Lean processes and decode their ordered receipts.
+    pub fn read(s: &Source, tmp: &Path, bin: &Path, raw: &File) -> Result<Report> {
         let mut check = open(bin, "check-publication-closure", tmp)?;
         let mut project = match open(bin, "project-frozen", tmp) {
             Ok(p) => p,
@@ -309,7 +360,7 @@ mod codec {
                     project: &mut b,
                     paths: &mut paths,
                 },
-                &tmp.join("raw-lean-report.json"),
+                raw,
             )?;
             a.flush()?;
             b.flush()?;

@@ -153,3 +153,71 @@ pub fn hexadecimal(data: &[u8], len: usize) -> bool {
     }
     true
 }
+#[cfg_attr(verus_keep_ghost, verus_spec(ok => ensures
+    ok == (layout && refutes && claim && result)
+))]
+pub fn refutation(layout: bool, refutes: bool, claim: bool, result: bool) -> bool {
+    layout && refutes && claim && result
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Stage {
+    Source,
+    Report,
+    Topology,
+    Documents,
+    Export,
+    Graph,
+    Index,
+    Snapshot,
+    Bundle,
+    Complete,
+    Rejected,
+}
+
+#[cfg_attr(verus_keep_ghost, verus_spec(next => ensures
+    next == (if !ok {Stage::Rejected} else {match stage {
+      Stage::Source=>Stage::Report,Stage::Report=>Stage::Topology,Stage::Topology=>Stage::Documents,
+      Stage::Documents=>Stage::Export,Stage::Export=>Stage::Graph,Stage::Graph=>Stage::Index,
+      Stage::Index=>Stage::Snapshot,Stage::Snapshot=>Stage::Bundle,Stage::Bundle=>Stage::Complete,
+      Stage::Complete=>Stage::Complete,Stage::Rejected=>Stage::Rejected
+    }}),
+    next == Stage::Complete ==> ok && (stage == Stage::Bundle || stage == Stage::Complete),
+    next == Stage::Bundle ==> ok && stage==Stage::Snapshot
+))]
+pub fn after(stage: Stage, ok: bool) -> Stage {
+    use Stage::*;
+    if !ok {
+        return Rejected;
+    }
+    match stage {
+        Source => Report,
+        Report => Topology,
+        Topology => Documents,
+        Documents => Export,
+        Export => Graph,
+        Graph => Index,
+        Index => Snapshot,
+        Snapshot => Bundle,
+        Bundle | Complete => Complete,
+        Rejected => Rejected,
+    }
+}
+#[cfg_attr(verus_keep_ghost, verus_spec(allowed => ensures
+    allowed == (current == requested && current != Stage::Rejected && current != Stage::Complete)
+))]
+pub fn ready(current: Stage, requested: Stage) -> bool {
+    use Stage::*;
+    matches!(
+        (current, requested),
+        (Source, Source)
+            | (Report, Report)
+            | (Topology, Topology)
+            | (Documents, Documents)
+            | (Export, Export)
+            | (Graph, Graph)
+            | (Index, Index)
+            | (Snapshot, Snapshot)
+            | (Bundle, Bundle)
+    )
+}

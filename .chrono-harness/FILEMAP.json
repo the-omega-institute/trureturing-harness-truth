@@ -776,6 +776,17 @@
       "edges": []
     },
     {
+      "path": ".github/workflows/truth-issuer.yml",
+      "owner": "host",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [],
+      "verification": {
+        "role": "data",
+        "roots": []
+      }
+    },
+    {
       "path": "AGENTS.md",
       "owner": "host",
       "surface": "instruction-policy",
@@ -905,14 +916,24 @@
       "owner": "host",
       "surface": "test",
       "cost": "unmeasured",
-      "edges": []
+      "edges": [
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
+        }
+      ]
     },
     {
       "path": "tools/truth-build/Cargo.toml",
       "owner": "host",
       "surface": "test",
       "cost": "unmeasured",
-      "edges": []
+      "edges": [
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
+        }
+      ]
     },
     {
       "path": "tools/truth-build/src/io.rs",
@@ -923,6 +944,10 @@
         {
           "kind": "test-execution",
           "to": "test:rust-proof-policy-tests"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
         }
       ],
       "verification": {
@@ -944,6 +969,10 @@
         {
           "kind": "test-execution",
           "to": "test:rust-proof-policy-tests"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
         }
       ],
       "verification": {
@@ -961,7 +990,12 @@
       "owner": "host",
       "surface": "test",
       "cost": "unmeasured",
-      "edges": []
+      "edges": [
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
+        }
+      ]
     },
     {
       "path": "tools/truth-issuer/Cargo.lock",
@@ -976,6 +1010,10 @@
         {
           "kind": "runtime-input",
           "to": "file:.github/scripts/truth_release/build.sh"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
         }
       ]
     },
@@ -992,6 +1030,10 @@
         {
           "kind": "runtime-input",
           "to": "file:.github/scripts/truth_release/build.sh"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
         }
       ]
     },
@@ -1008,6 +1050,10 @@
         {
           "kind": "runtime-input",
           "to": "file:.github/scripts/truth_release/build.sh"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
         }
       ],
       "verification": {
@@ -1033,6 +1079,10 @@
         {
           "kind": "runtime-input",
           "to": "file:.github/scripts/truth_release/build.sh"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
         }
       ],
       "verification": {
@@ -1058,6 +1108,10 @@
         {
           "kind": "runtime-input",
           "to": "file:.github/scripts/truth_release/build.sh"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
         }
       ],
       "verification": {
@@ -1083,6 +1137,10 @@
         {
           "kind": "runtime-input",
           "to": "file:.github/scripts/truth_release/build.sh"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
         }
       ],
       "verification": {
@@ -1108,6 +1166,10 @@
         {
           "kind": "runtime-input",
           "to": "file:.github/scripts/truth_release/build.sh"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
         }
       ],
       "verification": {
@@ -1133,6 +1195,10 @@
         {
           "kind": "runtime-input",
           "to": "file:.github/scripts/truth_release/build.sh"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
         }
       ],
       "verification": {
@@ -1158,6 +1224,10 @@
         {
           "kind": "runtime-input",
           "to": "file:.github/scripts/truth_release/build.sh"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
         }
       ],
       "verification": {
@@ -1183,6 +1253,10 @@
         {
           "kind": "runtime-input",
           "to": "file:.github/scripts/truth_release/build.sh"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
         }
       ],
       "verification": {
@@ -1200,7 +1274,12 @@
       "owner": "host",
       "surface": "test",
       "cost": "unmeasured",
-      "edges": []
+      "edges": [
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
+        }
+      ]
     },
     {
       "path": "tools/truth-issuer/src/topology.rs",
@@ -1215,6 +1294,10 @@
         {
           "kind": "runtime-input",
           "to": "file:.github/scripts/truth_release/build.sh"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
         }
       ],
       "verification": {

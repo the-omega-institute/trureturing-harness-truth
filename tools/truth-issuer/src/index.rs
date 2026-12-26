@@ -53,7 +53,12 @@ mod codec {
         }
         (0..=end).any(|i| tail.is_char_boundary(i) && matches(suffix, &tail[i..]))
     }
-    // verus-boundary 149d61a6474134d3249f23f05043bbca6018210c022b5416c09accf60448a5c8 Decode immutable FILEMAP TOML and declared metadata fragments.
+    // verus-boundary 4a5d4c924403eb82246ef226867f11093b836eeea315454f810e401718b6fac8 Read the literal prefix of a FILEMAP pattern before decoding its wildcards.
+    pub(crate) fn candidate(p: &str) -> bool {
+        let prefix = p.split_once('*').map_or(p, |v| v.0);
+        prefix.starts_with("Blueprint/") || "Blueprint/".starts_with(prefix)
+    }
+    // verus-boundary de96caf6147d173b546ad8d264aa07f9bb12d7fc56d929c37a8e8cae039acb48 Decode immutable FILEMAP TOML and declared metadata fragments.
     fn rules(s: &Source) -> Result<Vec<Rule>> {
         let mut map: Map = toml::from_str(s.get("Meta/FILEMAP.toml")?)?;
         for name in &map.include {
@@ -65,8 +70,7 @@ mod codec {
             ensure(part.include.is_empty(), "nested FILEMAP")?;
             map.files.extend(part.files);
         }
-        map.files
-            .retain(|r| r.pattern.starts_with("Blueprint/") || r.pattern.starts_with('*'));
+        map.files.retain(|r| candidate(&r.pattern));
         Ok(map.files)
     }
 

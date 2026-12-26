@@ -140,23 +140,26 @@ mod codec {
         }
     }
 
-    #[derive(Deserialize)]
+    #[derive(Deserialize, Serialize)]
     #[serde(deny_unknown_fields)]
     struct Frozen {
         statement_id: String,
         declarations: Vec<Annotation>,
     }
 
-    #[derive(Deserialize)]
+    #[derive(Deserialize, Serialize)]
     #[serde(deny_unknown_fields)]
     struct Annotation {
         declaration_name_key: String,
         kind: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
         libraries: Option<Vec<String>>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         axioms: Option<Vec<String>>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         strict_omega: Option<Measurement>,
     }
-    #[derive(Deserialize)]
+    #[derive(Deserialize, Serialize)]
     #[serde(deny_unknown_fields)]
     struct Measurement {
         declaration_name_key: String,
@@ -217,7 +220,37 @@ mod codec {
                 .windows(2)
                 .all(|w| w[0].encode_utf16().cmp(w[1].encode_utf16()).is_lt())
     }
-    // verus-boundary 9cb9b607e29968cf2ca1cf5e692ed0e9552417c1ee623dc78f96ae38ba33ee33 Decode each frozen record and its optional paired declaration measurements.
+    struct FrozenWire;
+    impl serde_json::ser::Formatter for FrozenWire {
+        // verus-boundary 8ddc1507c852435cb3c86825da7352e9d77791469839608703c9d33b64968759 Encode a frozen JSON string fragment using the writer's uppercase UTF-16 escapes.
+        fn write_string_fragment<W: Write + ?Sized>(
+            &mut self,
+            w: &mut W,
+            text: &str,
+        ) -> std::io::Result<()> {
+            for x in text.encode_utf16() {
+                if (32..=126).contains(&x) && !b"&'<>+\x60".contains(&(x as u8)) {
+                    w.write_all(&[x as u8])?;
+                } else {
+                    write!(w, "\\u{x:04X}")?;
+                }
+            }
+            Ok(())
+        }
+        // verus-boundary 6d80386385e9b2ebc381a2768fb35e2cf4e32e60e0a0c73e260e0b0625590f7f Emit a quoted character in the frozen record wire format.
+        fn write_char_escape<W: Write + ?Sized>(
+            &mut self,
+            w: &mut W,
+            e: serde_json::ser::CharEscape,
+        ) -> std::io::Result<()> {
+            if matches!(e, serde_json::ser::CharEscape::Quote) {
+                w.write_all(br"\u0022")
+            } else {
+                serde_json::ser::CompactFormatter.write_char_escape(w, e)
+            }
+        }
+    }
+    // verus-boundary adff0a5ffb556e0d2159cd4a07191c242122b0c06ef698c05a3b5114b7e695a8 Decode each frozen record and its optional paired declaration measurements.
     pub(crate) fn frozen_record(path: &str, data: &[u8]) -> Result<()> {
         let path = path.strip_suffix(".json").ok_or("invalid frozen path")?;
         let line = data.strip_suffix(b"\n").ok_or("frozen record missing LF")?;
@@ -226,6 +259,12 @@ mod codec {
             "invalid frozen module record",
         )?;
         let f: Frozen = serde_json::from_slice(line)?;
+        let mut encoded = Vec::new();
+        f.serialize(&mut serde_json::Serializer::with_formatter(
+            &mut encoded,
+            FrozenWire,
+        ))?;
+        ensure(encoded == line, "noncanonical frozen record")?;
         ensure(
             f.statement_id
                 .strip_prefix("sha256:")
