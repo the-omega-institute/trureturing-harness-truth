@@ -20,9 +20,17 @@ enum Step {
 
 use Step::*;
 
-#[cfg_attr(verus_keep_ghost, verus_spec(step => ensures step == Report))]
-fn first() -> Step {
-    Report
+// Every publication is bound to a Report generation and the selected readers.
+// A cold build still has a base path, even when there is no predecessor.
+#[cfg_attr(verus_keep_ghost, verus_spec(step => ensures
+    step == if assembler && inspector && inventory && base { Report } else { Exit(1) }
+))]
+fn first(assembler: bool, inspector: bool, inventory: bool, base: bool) -> Step {
+    if assembler && inspector && inventory && base {
+        Report
+    } else {
+        Exit(1)
+    }
 }
 
 // A missing profile or a modified Scribe input must stop the job before Make.

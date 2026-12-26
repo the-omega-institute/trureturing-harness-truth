@@ -4,7 +4,9 @@ The [content repository](https://github.com/the-omega-institute/trureturing) sup
 
 The two public assets are the Truth archive and its publication record. Pages reads the structured graph, matches declarations to the raw report and checks the five manifest entries. The snapshot keeps the required `dag_md_sha256` field as the SHA-256 of zero bytes. There is no Markdown output.
 
-Set `TRUTH_RELEASE_NATIVE_EXPORTER` to the pinned Rust exporter for the graph, topology, documents, declaration export, Blueprint reuse, snapshot and bundle. Set `TRUTH_RELEASE_NATIVE_CLOSURE` and `TRUTH_RELEASE_NATIVE_ASSEMBLER` to the selected Lean deposit binary. A missing exporter or closure reader stops issuance.
+Set `TRUTH_RELEASE_NATIVE_EXPORTER` to the pinned Rust exporter for the graph, topology, documents, declaration export, Blueprint reuse, snapshot and bundle. Set `TRUTH_RELEASE_NATIVE_CLOSURE` and `TRUTH_RELEASE_NATIVE_ASSEMBLER` to the selected Lean deposit binary. Set `TRUTH_RELEASE_INSPECTOR` to the installed source codec directory, `TRUTH_RELEASE_REPORT_MODULES` to the checked module map and `TRUTH_RELEASE_BASE` to the generation’s private predecessor directory. All report selections use absolute paths. Missing selections stop the build before Scribe runs.
+
+The Lean assembler reads the predecessor only for rows named in `reuse.json`. A cold generation can omit that file. Every other row comes from its source-pinned Inspector ZIP. The assembler validates the inventory and installs the complete report without replacing any existing file.
 
 ### Build order
 
@@ -18,7 +20,7 @@ The native exporter writes the graph, declarations, source snapshot and bundle. 
 
 Run the issuer tests with `cargo +1.95.0 test --locked --manifest-path tools/truth-issuer/Cargo.toml` and a private `CARGO_TARGET_DIR`. Verus checks the production admission decisions. File, process, compression, hash and serialization operations are trusted boundaries.
 
-For the report suite, use Python 3.11 or later with the host's pinned Inspector directory on `PYTHONPATH` and the Lean deposit executable in `TRUTH_RELEASE_NATIVE_ASSEMBLER`. Run `python3 -B .github/scripts/truth_release/test_report.py`.
+Run the driver tests with `cargo +1.95.0 test --locked --manifest-path tools/truth-build/Cargo.toml`.
 
 ## Chrono Harness setup
 

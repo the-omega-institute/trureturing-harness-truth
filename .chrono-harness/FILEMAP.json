@@ -879,19 +879,8 @@
         {
           "kind": "runtime-input",
           "to": "file:.github/scripts/truth_release/build.sh"
-        },
-        {
-          "kind": "runtime-input",
-          "to": "file:.github/scripts/truth_release/test_report.py"
         }
       ]
-    },
-    {
-      "path": ".github/scripts/truth_release/test_report.py",
-      "owner": "host",
-      "surface": "test",
-      "cost": "unmeasured",
-      "edges": []
     },
     {
       "path": ".gitignore",
