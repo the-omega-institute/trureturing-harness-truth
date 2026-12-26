@@ -25,7 +25,7 @@ fn code(status: ExitStatus) -> i32 {
         .unwrap_or_else(|| 128 + status.signal().unwrap_or(1))
 }
 
-// verus-boundary 6b50a089e8d90ca95f3114b486c85e10e9a5f6a0c945000cc74ccc1fbe8f56a6 Run the requested command or file observation and pass each status and readiness observation to the verified driver.
+// verus-boundary f3997fbd3eba1a35e718e03fd9888d732a3ad162d1b2eff402b601e0cc7d4cd6 Observe selected paths, file metadata and process results for the verified driver.
 pub fn run() -> io::Result<i32> {
     let args: Vec<_> = env::args_os().skip(1).collect();
     let [scripts, temp, ..] = args.as_slice() else {
@@ -34,7 +34,24 @@ pub fn run() -> io::Result<i32> {
     let scripts = Path::new(scripts);
     let temp = Path::new(temp);
     env::remove_var("GITHUB_OUTPUT");
-    let mut step = first();
+    let selected = |key: &str| {
+        env::var_os(key)
+            .map(std::path::PathBuf::from)
+            .filter(|p| p.is_absolute())
+    };
+    let mut step = first(
+        selected("TRUTH_RELEASE_NATIVE_ASSEMBLER").is_some_and(|p| p.is_file()),
+        selected("TRUTH_RELEASE_INSPECTOR").is_some_and(|p| {
+            ["materials.py", "native.py", "publication.py"]
+                .iter()
+                .all(|file| p.join(file).is_file())
+        }),
+        selected("TRUTH_RELEASE_REPORT_MODULES").is_some_and(|p| p.is_file()),
+        selected("TRUTH_RELEASE_BASE").is_some(),
+    );
+    if step == Exit(1) {
+        eprintln!("Missing or invalid Report assembler, Inspector, inventory or base path");
+    }
     loop {
         let (status, ready) = match step {
             Report => (
