@@ -53,13 +53,13 @@ internal static class NativeTruthExport
     }
 
     internal static ImmutableArray<byte> Graph(string executable, TruthGraphExportModel graph,
-        TruthExportModel export, IReadOnlyDictionary<string, TruthGraphNode>? reused)
+        TruthExportModel export)
     {
         var input = JsonSerializer.SerializeToUtf8Bytes(new
         {
             graph = TruthGraphJsonWriter.Projection(graph),
             declarations = export.Nodes.ToDictionary(n => n.RepoPath, n => n.Declarations, StringComparer.Ordinal),
-            reused = reused ?? new Dictionary<string, TruthGraphNode>(StringComparer.Ordinal),
+            reused = new Dictionary<string, TruthGraphNode>(StringComparer.Ordinal),
         });
         try
         {
