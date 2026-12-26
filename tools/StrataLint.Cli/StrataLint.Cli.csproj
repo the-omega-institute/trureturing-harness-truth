@@ -14,7 +14,6 @@
     <ProjectReference Include="../../scribe/tools/StrataLint.Scribe/StrataLint.Scribe.csproj" />
     <Compile Include="../StrataLint.Lean/CommandResult.cs" />
     <Using Include="StrataLint.EngineeringScope" />
-    <InternalsVisibleTo Include="StrataLint.Tests" />
     <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="9" />
   </ItemGroup>
 </Project>

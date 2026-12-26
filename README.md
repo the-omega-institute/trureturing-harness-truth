@@ -10,9 +10,9 @@ For cache use, the selected paths must be clean. Git must return matching comple
 
 The registered strict Verus check covers the production transitions and byte checks. Process execution, Git and SDK observations, file I/O and the Scribe writer remain external. Existing archive verification does not enter the build driver. Run the driver tests with `cargo +1.95.0 test --offline --locked --manifest-path tools/truth-build/Cargo.toml` and a private `CARGO_TARGET_DIR`.
 
-The C# command, publication scripts and test fixtures come from [trureturing-tools at 0e56e6f](https://github.com/the-omega-institute/trureturing-tools/tree/0e56e6f036766abb85218fbe74b00b111200ee5e) under [LICENSE](LICENSE). This extraction retains the `truth-release` entry point, its required dependencies, `prepare` and `oci`, and the checks used by the host. New release manifests identify `the-omega-institute/trureturing-harness-truth` and its checked-out commit. Keep the managed and native writers pinned together.
+The C# command and publication scripts come from [trureturing-tools at 0e56e6f](https://github.com/the-omega-institute/trureturing-tools/tree/0e56e6f036766abb85218fbe74b00b111200ee5e) under [LICENSE](LICENSE). The host runs `truth-release` to issue the bundle, `publish.py prepare` to package the assets and `publish.py oci` to publish them. New release manifests identify `the-omega-institute/trureturing-harness-truth` and its checked-out commit. Keep the managed and native writers pinned together.
 
-The publisher references the Engine, Scribe, Truth and test support projects in a separate checkout under `scribe/`. The host checks out the same Scribe revision for these projects and the native exporter. For a fresh local checkout, run the following commands from the publisher root.
+The publisher references the Scribe project in a separate checkout under `scribe/`. That project supplies the Engine and Truth dependencies. The host pins the same Scribe revision for the managed projects and the native exporter. For a fresh local checkout, run the following commands from the publisher root.
 
 ```sh
 git init scribe
@@ -22,7 +22,9 @@ dotnet restore --locked-mode tools/StrataLint.Cli/StrataLint.Cli.csproj
 dotnet build --no-restore -c Release tools/StrataLint.Cli/StrataLint.Cli.csproj
 ```
 
-Use the host's [offline verification workflow](https://github.com/the-omega-institute/trureturing/blob/dev/.github/workflows/truth-offline-verify.yml) for the five fixture paths, native executable pins and the four required xUnit comparisons. For the report suite use Python 3.11 or later with the host's pinned Inspector directory on `PYTHONPATH` and the Lean deposit executable in `TRUTH_RELEASE_NATIVE_ASSEMBLER`. Run `python3 -B .github/scripts/truth_release/test_report.py`.
+Use the host's [offline verification workflow](https://github.com/the-omega-institute/trureturing/blob/dev/.github/workflows/truth-offline-verify.yml) to verify archived release assets and replay the publication decision.
+
+For the report suite, use Python 3.11 or later with the host's pinned Inspector directory on `PYTHONPATH` and the Lean deposit executable in `TRUTH_RELEASE_NATIVE_ASSEMBLER`. Run `python3 -B .github/scripts/truth_release/test_report.py`.
 
 ## Chrono Harness setup
 

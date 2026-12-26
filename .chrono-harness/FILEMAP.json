@@ -909,10 +909,6 @@
         {
           "kind": "runtime-input",
           "to": "file:tools/StrataLint.Cli/StrataLint.Cli.csproj"
-        },
-        {
-          "kind": "runtime-input",
-          "to": "file:tools/tests/StrataLint.Tests/StrataLint.Tests.csproj"
         }
       ]
     },
@@ -925,10 +921,6 @@
         {
           "kind": "runtime-input",
           "to": "file:tools/StrataLint.Cli/StrataLint.Cli.csproj"
-        },
-        {
-          "kind": "runtime-input",
-          "to": "file:tools/tests/StrataLint.Tests/StrataLint.Tests.csproj"
         }
       ]
     },
@@ -1085,10 +1077,6 @@
         {
           "kind": "runtime-input",
           "to": "file:.github/scripts/truth_release/build.sh"
-        },
-        {
-          "kind": "runtime-input",
-          "to": "file:tools/tests/StrataLint.Tests/StrataLint.Tests.csproj"
         }
       ]
     },
@@ -1125,85 +1113,6 @@
         {
           "kind": "runtime-input",
           "to": "file:tools/StrataLint.Cli/StrataLint.Cli.csproj"
-        }
-      ]
-    },
-    {
-      "path": "tools/TestSupport/StrataLint.CliTestSupport/FrozenLedgerTestData.cs",
-      "owner": "host",
-      "surface": "test",
-      "cost": "unmeasured",
-      "edges": [
-        {
-          "kind": "runtime-input",
-          "to": "file:tools/tests/StrataLint.Tests/StrataLint.Tests.csproj"
-        }
-      ]
-    },
-    {
-      "path": "tools/TestSupport/StrataLint.ProcessTestSupport/TestGit.cs",
-      "owner": "host",
-      "surface": "test",
-      "cost": "unmeasured",
-      "edges": [
-        {
-          "kind": "runtime-input",
-          "to": "file:tools/tests/StrataLint.Tests/StrataLint.Tests.csproj"
-        }
-      ]
-    },
-    {
-      "path": "tools/tests/StrataLint.Tests/StrataLint.Tests.csproj",
-      "owner": "host",
-      "surface": "test",
-      "cost": "unmeasured",
-      "edges": []
-    },
-    {
-      "path": "tools/tests/StrataLint.Tests/TruthRelease/TruthReleaseCommandTests.Incremental.cs",
-      "owner": "host",
-      "surface": "test",
-      "cost": "unmeasured",
-      "edges": [
-        {
-          "kind": "runtime-input",
-          "to": "file:tools/tests/StrataLint.Tests/StrataLint.Tests.csproj"
-        }
-      ]
-    },
-    {
-      "path": "tools/tests/StrataLint.Tests/TruthRelease/TruthReleaseCommandTests.ResourcePack.cs",
-      "owner": "host",
-      "surface": "test",
-      "cost": "unmeasured",
-      "edges": [
-        {
-          "kind": "runtime-input",
-          "to": "file:tools/tests/StrataLint.Tests/StrataLint.Tests.csproj"
-        }
-      ]
-    },
-    {
-      "path": "tools/tests/StrataLint.Tests/TruthRelease/TruthReleaseCommandTests.cs",
-      "owner": "host",
-      "surface": "test",
-      "cost": "unmeasured",
-      "edges": [
-        {
-          "kind": "runtime-input",
-          "to": "file:tools/tests/StrataLint.Tests/StrataLint.Tests.csproj"
-        }
-      ]
-    },
-    {
-      "path": "tools/tests/StrataLint.Tests/packages.lock.json",
-      "owner": "host",
-      "surface": "test",
-      "cost": "unmeasured",
-      "edges": [
-        {
-          "kind": "runtime-input",
-          "to": "file:tools/tests/StrataLint.Tests/StrataLint.Tests.csproj"
         }
       ]
     },
