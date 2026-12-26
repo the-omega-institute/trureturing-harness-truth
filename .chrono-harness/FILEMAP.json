@@ -776,6 +776,17 @@
       "edges": []
     },
     {
+      "path": ".github/workflows/truth-issuer.yml",
+      "owner": "host",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [],
+      "verification": {
+        "role": "data",
+        "roots": []
+      }
+    },
+    {
       "path": "AGENTS.md",
       "owner": "host",
       "surface": "instruction-policy",
@@ -901,234 +912,28 @@
       }
     },
     {
-      "path": "Directory.Packages.props",
-      "owner": "host",
-      "surface": "product",
-      "cost": "unmeasured",
-      "edges": [
-        {
-          "kind": "runtime-input",
-          "to": "file:tools/StrataLint.Cli/StrataLint.Cli.csproj"
-        }
-      ]
-    },
-    {
-      "path": "global.json",
-      "owner": "host",
-      "surface": "product",
-      "cost": "unmeasured",
-      "edges": [
-        {
-          "kind": "runtime-input",
-          "to": "file:tools/StrataLint.Cli/StrataLint.Cli.csproj"
-        }
-      ]
-    },
-    {
-      "path": "tools/StrataLint.Cli/Admission/FrozenEvidenceResolver.cs",
-      "owner": "host",
-      "surface": "product",
-      "cost": "unmeasured",
-      "edges": [
-        {
-          "kind": "runtime-input",
-          "to": "file:tools/StrataLint.Cli/StrataLint.Cli.csproj"
-        }
-      ]
-    },
-    {
-      "path": "tools/StrataLint.Cli/Admission/GitRepositoryGateway.FrozenLedger.cs",
-      "owner": "host",
-      "surface": "product",
-      "cost": "unmeasured",
-      "edges": [
-        {
-          "kind": "runtime-input",
-          "to": "file:tools/StrataLint.Cli/StrataLint.Cli.csproj"
-        }
-      ]
-    },
-    {
-      "path": "tools/StrataLint.Cli/Admission/GitRepositoryGateway.cs",
-      "owner": "host",
-      "surface": "product",
-      "cost": "unmeasured",
-      "edges": [
-        {
-          "kind": "runtime-input",
-          "to": "file:tools/StrataLint.Cli/StrataLint.Cli.csproj"
-        }
-      ]
-    },
-    {
-      "path": "tools/StrataLint.Cli/Admission/ProductionCliEnvironment.cs",
-      "owner": "host",
-      "surface": "product",
-      "cost": "unmeasured",
-      "edges": [
-        {
-          "kind": "runtime-input",
-          "to": "file:tools/StrataLint.Cli/StrataLint.Cli.csproj"
-        }
-      ]
-    },
-    {
-      "path": "tools/StrataLint.Cli/Commands/BlueprintIndexAssembler.cs",
-      "owner": "host",
-      "surface": "product",
-      "cost": "unmeasured",
-      "edges": [
-        {
-          "kind": "runtime-input",
-          "to": "file:tools/StrataLint.Cli/StrataLint.Cli.csproj"
-        }
-      ]
-    },
-    {
-      "path": "tools/StrataLint.Cli/Commands/Ledger/DagLedgerCommandPreparation.cs",
-      "owner": "host",
-      "surface": "product",
-      "cost": "unmeasured",
-      "edges": [
-        {
-          "kind": "runtime-input",
-          "to": "file:tools/StrataLint.Cli/StrataLint.Cli.csproj"
-        }
-      ]
-    },
-    {
-      "path": "tools/StrataLint.Cli/Commands/NativeTruthExport.cs",
-      "owner": "host",
-      "surface": "product",
-      "cost": "unmeasured",
-      "edges": [
-        {
-          "kind": "runtime-input",
-          "to": "file:tools/StrataLint.Cli/StrataLint.Cli.csproj"
-        }
-      ]
-    },
-    {
-      "path": "tools/StrataLint.Cli/Commands/ScribePackInput.cs",
-      "owner": "host",
-      "surface": "product",
-      "cost": "unmeasured",
-      "edges": [
-        {
-          "kind": "runtime-input",
-          "to": "file:tools/StrataLint.Cli/StrataLint.Cli.csproj"
-        }
-      ]
-    },
-    {
-      "path": "tools/StrataLint.Cli/Commands/SourceSnapshotAssembler.cs",
-      "owner": "host",
-      "surface": "product",
-      "cost": "unmeasured",
-      "edges": [
-        {
-          "kind": "runtime-input",
-          "to": "file:tools/StrataLint.Cli/StrataLint.Cli.csproj"
-        }
-      ]
-    },
-    {
-      "path": "tools/StrataLint.Cli/Commands/TruthReleaseBase.cs",
-      "owner": "host",
-      "surface": "product",
-      "cost": "unmeasured",
-      "edges": [
-        {
-          "kind": "runtime-input",
-          "to": "file:tools/StrataLint.Cli/StrataLint.Cli.csproj"
-        }
-      ]
-    },
-    {
-      "path": "tools/StrataLint.Cli/Commands/TruthReleaseCommand.cs",
-      "owner": "host",
-      "surface": "product",
-      "cost": "unmeasured",
-      "edges": [
-        {
-          "kind": "runtime-input",
-          "to": "file:tools/StrataLint.Cli/StrataLint.Cli.csproj"
-        }
-      ]
-    },
-    {
-      "path": "tools/StrataLint.Cli/Program.cs",
-      "owner": "host",
-      "surface": "product",
-      "cost": "unmeasured",
-      "edges": [
-        {
-          "kind": "runtime-input",
-          "to": "file:tools/StrataLint.Cli/StrataLint.Cli.csproj"
-        }
-      ]
-    },
-    {
-      "path": "tools/StrataLint.Cli/StrataLint.Cli.csproj",
-      "owner": "host",
-      "surface": "product",
-      "cost": "unmeasured",
-      "edges": [
-        {
-          "kind": "runtime-input",
-          "to": "file:.github/scripts/truth_release/build.sh"
-        }
-      ]
-    },
-    {
-      "path": "tools/StrataLint.Cli/TruthContext.cs",
-      "owner": "host",
-      "surface": "product",
-      "cost": "unmeasured",
-      "edges": [
-        {
-          "kind": "runtime-input",
-          "to": "file:tools/StrataLint.Cli/StrataLint.Cli.csproj"
-        }
-      ]
-    },
-    {
-      "path": "tools/StrataLint.Cli/packages.lock.json",
-      "owner": "host",
-      "surface": "product",
-      "cost": "unmeasured",
-      "edges": [
-        {
-          "kind": "runtime-input",
-          "to": "file:tools/StrataLint.Cli/StrataLint.Cli.csproj"
-        }
-      ]
-    },
-    {
-      "path": "tools/StrataLint.Lean/CommandResult.cs",
-      "owner": "host",
-      "surface": "product",
-      "cost": "unmeasured",
-      "edges": [
-        {
-          "kind": "runtime-input",
-          "to": "file:tools/StrataLint.Cli/StrataLint.Cli.csproj"
-        }
-      ]
-    },
-    {
       "path": "tools/truth-build/Cargo.lock",
       "owner": "host",
       "surface": "test",
       "cost": "unmeasured",
-      "edges": []
+      "edges": [
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
+        }
+      ]
     },
     {
       "path": "tools/truth-build/Cargo.toml",
       "owner": "host",
       "surface": "test",
       "cost": "unmeasured",
-      "edges": []
+      "edges": [
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
+        }
+      ]
     },
     {
       "path": "tools/truth-build/src/io.rs",
@@ -1139,6 +944,10 @@
         {
           "kind": "test-execution",
           "to": "test:rust-proof-policy-tests"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
         }
       ],
       "verification": {
@@ -1160,6 +969,10 @@
         {
           "kind": "test-execution",
           "to": "test:rust-proof-policy-tests"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
         }
       ],
       "verification": {
@@ -1177,7 +990,325 @@
       "owner": "host",
       "surface": "test",
       "cost": "unmeasured",
-      "edges": []
+      "edges": [
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
+        }
+      ]
+    },
+    {
+      "path": "tools/truth-issuer/Cargo.lock",
+      "owner": "host-registrations",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "test-execution",
+          "to": "test:rust-proof-policy-tests"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/scripts/truth_release/build.sh"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
+        }
+      ]
+    },
+    {
+      "path": "tools/truth-issuer/Cargo.toml",
+      "owner": "host-registrations",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "test-execution",
+          "to": "test:rust-proof-policy-tests"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/scripts/truth_release/build.sh"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
+        }
+      ]
+    },
+    {
+      "path": "tools/truth-issuer/src/documents.rs",
+      "owner": "host-registrations",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "test-execution",
+          "to": "test:rust-proof-policy-tests"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/scripts/truth_release/build.sh"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
+        }
+      ],
+      "verification": {
+        "role": "program",
+        "roots": [
+          {
+            "path": "tools/truth-issuer/src/main.rs",
+            "operation": "verify.truth-issuer"
+          }
+        ]
+      }
+    },
+    {
+      "path": "tools/truth-issuer/src/index.rs",
+      "owner": "host-registrations",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "test-execution",
+          "to": "test:rust-proof-policy-tests"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/scripts/truth_release/build.sh"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
+        }
+      ],
+      "verification": {
+        "role": "program",
+        "roots": [
+          {
+            "path": "tools/truth-issuer/src/main.rs",
+            "operation": "verify.truth-issuer"
+          }
+        ]
+      }
+    },
+    {
+      "path": "tools/truth-issuer/src/issuer.rs",
+      "owner": "host-registrations",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "test-execution",
+          "to": "test:rust-proof-policy-tests"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/scripts/truth_release/build.sh"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
+        }
+      ],
+      "verification": {
+        "role": "program",
+        "roots": [
+          {
+            "path": "tools/truth-issuer/src/main.rs",
+            "operation": "verify.truth-issuer"
+          }
+        ]
+      }
+    },
+    {
+      "path": "tools/truth-issuer/src/main.rs",
+      "owner": "host-registrations",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "test-execution",
+          "to": "test:rust-proof-policy-tests"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/scripts/truth_release/build.sh"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
+        }
+      ],
+      "verification": {
+        "role": "program",
+        "roots": [
+          {
+            "path": "tools/truth-issuer/src/main.rs",
+            "operation": "verify.truth-issuer"
+          }
+        ]
+      }
+    },
+    {
+      "path": "tools/truth-issuer/src/policy.rs",
+      "owner": "host-registrations",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "test-execution",
+          "to": "test:rust-proof-policy-tests"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/scripts/truth_release/build.sh"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
+        }
+      ],
+      "verification": {
+        "role": "program",
+        "roots": [
+          {
+            "path": "tools/truth-issuer/src/main.rs",
+            "operation": "verify.truth-issuer"
+          }
+        ]
+      }
+    },
+    {
+      "path": "tools/truth-issuer/src/protocol.rs",
+      "owner": "host-registrations",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "test-execution",
+          "to": "test:rust-proof-policy-tests"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/scripts/truth_release/build.sh"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
+        }
+      ],
+      "verification": {
+        "role": "program",
+        "roots": [
+          {
+            "path": "tools/truth-issuer/src/main.rs",
+            "operation": "verify.truth-issuer"
+          }
+        ]
+      }
+    },
+    {
+      "path": "tools/truth-issuer/src/report.rs",
+      "owner": "host-registrations",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "test-execution",
+          "to": "test:rust-proof-policy-tests"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/scripts/truth_release/build.sh"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
+        }
+      ],
+      "verification": {
+        "role": "program",
+        "roots": [
+          {
+            "path": "tools/truth-issuer/src/main.rs",
+            "operation": "verify.truth-issuer"
+          }
+        ]
+      }
+    },
+    {
+      "path": "tools/truth-issuer/src/source.rs",
+      "owner": "host-registrations",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "test-execution",
+          "to": "test:rust-proof-policy-tests"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/scripts/truth_release/build.sh"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
+        }
+      ],
+      "verification": {
+        "role": "program",
+        "roots": [
+          {
+            "path": "tools/truth-issuer/src/main.rs",
+            "operation": "verify.truth-issuer"
+          }
+        ]
+      }
+    },
+    {
+      "path": "tools/truth-issuer/src/tests.rs",
+      "owner": "host",
+      "surface": "test",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
+        }
+      ]
+    },
+    {
+      "path": "tools/truth-issuer/src/topology.rs",
+      "owner": "host-registrations",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "test-execution",
+          "to": "test:rust-proof-policy-tests"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/scripts/truth_release/build.sh"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
+        }
+      ],
+      "verification": {
+        "role": "program",
+        "roots": [
+          {
+            "path": "tools/truth-issuer/src/main.rs",
+            "operation": "verify.truth-issuer"
+          }
+        ]
+      }
     }
   ],
   "project_edges": [
@@ -1477,7 +1608,8 @@
       "operations": [
         "validate.rust-proofs",
         "verify.template-setup",
-        "verify.truth-build"
+        "verify.truth-build",
+        "verify.truth-issuer"
       ],
       "timeout_seconds": 30,
       "output_limit_bytes": 65536

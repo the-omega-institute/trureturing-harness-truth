@@ -65,6 +65,28 @@
             "version": "0.2026.12.06.d8ac11a",
             "commit": "d8ac11accc6e2977d3f2b528d81cca437b47f18f"
           }
+        },
+        "verify-issuer": {
+          "operation": "verify.truth-issuer",
+          "tool": "verus",
+          "argv": [
+            "--crate-type=lib",
+            "--no-cheating",
+            "--no-external-by-default",
+            "--num-threads",
+            "2",
+            "--output-json",
+            "--compile",
+            "--emit=link={operation_state}/verify.truth-issuer.rlib,dep-info={operation_state}/verify.truth-issuer.rlib.d",
+            "tools/truth-issuer/src/main.rs",
+            "-o",
+            "{operation_state}/verify.truth-issuer.rlib",
+            "-Zchecksum-hash-algorithm=sha256"
+          ],
+          "output_contract": {
+            "version": "0.2026.12.06.d8ac11a",
+            "commit": "d8ac11accc6e2977d3f2b528d81cca437b47f18f"
+          }
         }
       }
     },
