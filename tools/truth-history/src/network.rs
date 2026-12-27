@@ -72,14 +72,20 @@ impl Transport for System {
     }
 }
 
-// verus-boundary cc0bb7245e91f2b9aacd762fbdff75a01a50ea27b0c246a18465cd116005616e Separate the raw HTTP header from the GitHub response body.
+// verus-boundary a586afb7f631c55dd3b051f0b449a2e278f1cc3bf1ee372f8bbdd161d89514b0 Separate the earliest HTTP header block from the opaque response bytes.
 fn split(bytes: &[u8]) -> Result<(&str, &[u8])> {
     if !bytes.starts_with(b"HTTP/") {
         return Ok(("", bytes));
     }
-    for sep in [b"\r\n\r\n".as_slice(), b"\n\n"] {
-        if let Some(i) = bytes.windows(sep.len()).position(|window| window == sep) {
-            return Ok((std::str::from_utf8(&bytes[..i])?, &bytes[i + sep.len()..]));
+    for (i, byte) in bytes.iter().enumerate() {
+        if *byte == b'\n' {
+            let rest = &bytes[i + 1..];
+            if let Some(body) = rest
+                .strip_prefix(b"\n")
+                .or_else(|| rest.strip_prefix(b"\r\n"))
+            {
+                return Ok((std::str::from_utf8(&bytes[..i])?, body));
+            }
         }
     }
     Err("invalid GitHub response headers".into())
@@ -111,8 +117,17 @@ pub fn github_object(io: &impl Transport, argv: &[&str]) -> Result<Value> {
 
 // Only the exact Report release lookup treats a not-yet-created release as absent.
 // The opaque responses include Actions ZIPs and pinned Report indexes.
-// verus-boundary 6da8be167af8694b91e52c81678f710f416bf3592dc09b078f5649610fd6c2f4 Execute read-only API calls, extract response status and retry headers, and read clocks for retry and throttled.
+// verus-boundary 0e3028b3d06f0d8a3f254ce3a09dea406d75035d440968cc45b1c730ed6c8107 Project the body for single requests that do not consume pagination links.
 pub fn request(io: &impl Transport, argv: &[&str], optional: bool) -> Result<Option<Vec<u8>>> {
+    Ok(response(io, argv, optional)?.map(|(_, body)| body))
+}
+
+// verus-boundary a4305f3e8abfed7a968c206a45ac3813155064131057fe2eeef01516be5fc1b0 Read the transport, clock and HTTP metadata. Supply the retry classifiers and return the final headers and unmodified body.
+pub fn response(
+    io: &impl Transport,
+    argv: &[&str],
+    optional: bool,
+) -> Result<Option<(String, Vec<u8>)>> {
     let started = Instant::now();
     for attempt in 0..4 {
         let reply = io.read("gh", argv, Duration::from_secs(120))?;
@@ -129,7 +144,7 @@ pub fn request(io: &impl Transport, argv: &[&str], optional: bool) -> Result<Opt
         if reply.code == Some(0) || (argv.starts_with(&["api", "graphql"]) && status == Some("200"))
         {
             if !argv.starts_with(&["api", "graphql"]) {
-                return Ok(Some(body.to_vec()));
+                return Ok(Some((headers.to_owned(), body.to_vec())));
             }
             let data: Value = serde_json::from_slice(body)?;
             if let Some(errors) = data["errors"].as_array().filter(|v| !v.is_empty()) {
@@ -144,7 +159,7 @@ pub fn request(io: &impl Transport, argv: &[&str], optional: bool) -> Result<Opt
                 }
             }
             if reply.code == Some(0) && !graphql_limit {
-                return Ok(Some(body.to_vec()));
+                return Ok(Some((headers.to_owned(), body.to_vec())));
             }
         }
         let exhausted = field(headers, "x-ratelimit-remaining") == Some("0");
