@@ -290,10 +290,11 @@ pub fn write_history(mut output: impl Write, rows: &[MirrorEntry]) -> Result<()>
     Ok(())
 }
 
-// verus-boundary 9986a1aac40fdf9307cb766802fbd2bae2f87efcef15aa6e4bade1078578ee3e Decode arguments and write the selected file or workflow output.
+// verus-boundary fdc6f09aaa13d9969119ac9e8b54934a4ff2b1eee74609ba49e4379dd5e0ffaf Decode arguments and write the selected file or workflow output.
 pub fn run() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
     match args.as_slice() {
+        [cmd, assets] if cmd == "oci" => crate::oci::run(assets)?,
         [cmd, rest @ ..] if cmd == "reports" => crate::downloads::run(rest)?,
         [cmd, rest @ ..] if cmd == "assemble" => crate::handoff::run(rest)?,
         [cmd] if cmd == "generations" => crate::planner::run()?,
@@ -315,11 +316,10 @@ pub fn run() -> Result<()> {
                 writeln!(output, "existing={tag}")?;
             }
         }
-        _ => {
-            return Err(
-                "expected assemble, reports, generations, history or select SOURCE [FILE]".into(),
-            )
-        }
+        _ => return Err(
+            "expected assemble, reports, generations, history, oci ASSETS or select SOURCE [FILE]"
+                .into(),
+        ),
     }
     Ok(())
 }
