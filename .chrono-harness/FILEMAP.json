@@ -79,7 +79,16 @@
       "owner": "host",
       "surface": "product",
       "cost": "unmeasured",
-      "edges": []
+      "edges": [
+        {
+          "kind": "runtime-input",
+          "to": "file:.chrono-harness/ci/install/action.yml"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/file-checks.yml"
+        }
+      ]
     },
     {
       "path": ".chrono-harness/ci/check.json",
