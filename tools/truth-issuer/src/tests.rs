@@ -72,9 +72,9 @@ fn document_claims_are_not_interchangeable() {
     assert!(!policy::target(2, false, true));
     assert!(!policy::target(1, true, true));
     assert!(policy::target(1, false, true));
-    assert!(!policy::relations(3, 2, 1, false));
-    assert!(!policy::relations(0, usize::MAX, 1, true));
-    assert!(policy::relations(3, 2, 1, true));
+    assert!(!policy::relations(3, 2, 0));
+    assert!(!policy::relations(0, usize::MAX, 1));
+    assert!(policy::relations(3, 2, 1));
 }
 #[test]
 fn recursive_globs_include_direct_children() {

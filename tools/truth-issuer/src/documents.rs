@@ -270,7 +270,7 @@ mod codec {
             Ok(())
         }
 
-        // verus-boundary 6bde12620ca5c0f9364258e273454fe25e4c89415b8ef18855f43a127d1d341c Exchange document facts and reconstruct the response using the bound projection.
+        // verus-boundary 56b635089f4eb1cb41509c7dcc67ae5e4aeb9da5a8b1155fe47ff21ea6be1cc3 Exchange document facts and reconstruct the response using the bound projection.
         fn project(mut self, r: &Report, writer: &Path) -> Result<(Value, Value, usize)> {
             self.nodes
                 .sort_by(|a, b| a["repo_path"].as_str().cmp(&b["repo_path"].as_str()));
@@ -303,12 +303,7 @@ mod codec {
             let narr = array(&result["narratives"])?;
             let anchors = array(&result["anchors"])?;
             ensure(
-                policy::relations(
-                    count,
-                    dep.len() + narr.len() + anchors.len(),
-                    unresolved,
-                    true,
-                ),
+                policy::relations(count, dep.len() + narr.len() + anchors.len(), unresolved),
                 "incomplete document selection",
             )?;
             let mut dependencies = Vec::new();
