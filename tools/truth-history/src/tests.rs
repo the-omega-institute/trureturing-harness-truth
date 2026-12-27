@@ -278,3 +278,145 @@ fn exact_record_ends_the_scan_before_an_unrelated_older_failure() {
         Selection::Existing(_)
     ));
 }
+
+#[test]
+fn flush_failure_is_a_failed_handoff() {
+    struct Full;
+    impl std::io::Write for Full {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Err(std::io::Error::other("full"))
+        }
+    }
+    let data = history(&fixture()).unwrap();
+    assert!(write_history(Full, &data).is_err());
+    let mut out = Vec::new();
+    write_history(&mut out, &data).unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&out).unwrap(),
+        serde_json::to_value(data).unwrap()
+    );
+}
+
+#[test]
+fn limit_retries_only_within_budget() {
+    struct Response(&'static [u8], Mutex<Vec<u64>>);
+    impl Transport for Response {
+        fn read(&self, program: &str, args: &[&str], timeout: Duration) -> Result<Reply> {
+            assert_eq!(
+                (program, args, timeout),
+                (
+                    "gh",
+                    ["api", "graphql", "--include"].as_slice(),
+                    Duration::from_secs(120)
+                )
+            );
+            Ok(Reply {
+                ok: false,
+                stdout: self.0.to_vec(),
+                stderr: vec![],
+            })
+        }
+        fn pause(&self, s: u64) {
+            self.1.lock().unwrap().push(s)
+        }
+    }
+    for (bytes, expected) in [
+        (
+            b"HTTP/2 403 Forbidden\r\nRetry-After: 3\r\n\r\n{}".as_slice(),
+            vec![3, 3, 3],
+        ),
+        (
+            b"HTTP/2 200 OK\n\n{\"errors\":[{\"type\":\"RATE_LIMITED\"}]}",
+            vec![60, 120, 240],
+        ),
+        (b"HTTP/2 403 Forbidden\n\n{}", vec![]),
+        (
+            b"HTTP/2 429 Too Many Requests\nRetry-After: 4000\n\n{}",
+            vec![],
+        ),
+    ] {
+        let io = Response(bytes, Mutex::default());
+        assert!(github(&io, &["api", "graphql", "--include"]).is_err());
+        assert_eq!(*io.1.lock().unwrap(), expected);
+    }
+}
+
+#[test]
+fn all_workers_join_and_keep_publication_order_on_timeout_and_recovery() {
+    struct Parallel {
+        inner: Mock,
+        first: Mutex<bool>,
+        ready: std::sync::Condvar,
+        completed: Mutex<Vec<String>>,
+        timeout: bool,
+    }
+    impl Transport for Parallel {
+        fn read(&self, p: &str, a: &[&str], wait: Duration) -> Result<Reply> {
+            let reply = self.inner.read(p, a, wait)?;
+            if p == "curl" {
+                let source = serde_json::from_slice::<Value>(&reply.stdout)?["source_commit"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned();
+                if source.starts_with('b') {
+                    let (guard, _) = self
+                        .ready
+                        .wait_timeout_while(
+                            self.first.lock().unwrap(),
+                            Duration::from_secs(2),
+                            |v| !*v,
+                        )
+                        .unwrap();
+                    assert!(*guard);
+                }
+                self.completed.lock().unwrap().push(source.clone());
+                if source.starts_with('a') {
+                    *self.first.lock().unwrap() = true;
+                    self.ready.notify_all();
+                }
+                if source.starts_with('c') && self.timeout {
+                    return Err("curl read timed out".into());
+                }
+            }
+            Ok(reply)
+        }
+        fn pause(&self, _: u64) {
+            panic!("unexpected retry")
+        }
+    }
+    for timeout in [true, false] {
+        let mut inner = fixture();
+        for c in ["1", "2", "3"] {
+            let tag = format!("truth-release-{}", c.repeat(64));
+            let record=serde_json::to_vec(&json!({"schema":"truth-release-publication.v1","source_commit":c.repeat(40),"release_digest":format!("sha256:{}",c.repeat(64))})).unwrap();
+            inner.pages.lock().unwrap()[0]["nodes"].as_array_mut().unwrap().push(json!({"tagName":tag,"publishedAt":"2026-01-03T00:00:00Z","isDraft":false,"isPrerelease":false,"description":null,"releaseAssets":{"nodes":[{"name":"truth-release-publication.v1.json","size":record.len(),"digest":format!("sha256:{:x}",Sha256::digest(&record))}]}}));
+            inner.records.push((tag, record));
+        }
+        let io = Parallel {
+            inner,
+            first: Mutex::new(false),
+            ready: std::sync::Condvar::new(),
+            completed: Mutex::default(),
+            timeout,
+        };
+        let result = history(&io);
+        let done = io.completed.lock().unwrap();
+        assert_eq!(done.len(), 6);
+        assert!(!done[0].starts_with('b'));
+        if timeout {
+            assert!(result.is_err())
+        } else {
+            assert_eq!(
+                result
+                    .unwrap()
+                    .iter()
+                    .map(|r| r.source_commit.chars().next().unwrap())
+                    .collect::<String>(),
+                "bc123a"
+            );
+        }
+    }
+}

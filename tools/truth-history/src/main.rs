@@ -78,49 +78,101 @@ fn coordinate(schema: bool, release: bool, source: bool) -> bool {
     schema && release && source
 }
 
-#[derive(PartialEq, Eq, Debug)]
-enum Scan {
-    Covered,
-    Save,
-    Skip,
+#[derive(PartialEq, Eq, Debug, Clone, Copy)]
+enum Relation {
+    Unknown,
+    Ahead,
+    Other,
+    Invalid,
 }
 
-// Scan the entire eligible interval for an exact match before asking GitHub
-// for ancestry. A pending record is evidence of coverage, never a row source.
-#[cfg_attr(verus_keep_ghost, verus_spec(step => ensures
-    (step==Scan::Covered) == exact,
-    (step==Scan::Save) == (!exact && builder && !pending),
-    (step==Scan::Skip) == (!exact && (!builder || pending))
-))]
-fn scan(exact: bool, builder: bool, pending: bool) -> Scan {
-    if exact {
-        Scan::Covered
-    } else if builder && !pending {
-        Scan::Save
-    } else {
-        Scan::Skip
-    }
+#[derive(PartialEq, Eq, Debug, Clone, Copy)]
+struct Fact {
+    exact: bool,
+    pending: bool,
+    relation: Relation,
 }
 
 #[derive(PartialEq, Eq, Debug)]
-enum Ancestor {
-    Reuse,
-    Older,
+enum Action {
+    Existing(usize),
+    Read,
+    Compare(usize),
+    Reuse(usize),
     Reject,
+    Cold,
 }
 
-#[cfg_attr(verus_keep_ghost, verus_spec(step => ensures
-    (step==Ancestor::Reuse) == ahead,
-    (step==Ancestor::Older) == (!ahead && (behind || diverged)),
-    (step==Ancestor::Reject) == (!ahead && !behind && !diverged)
+// Each observation is in publication order. The I/O driver may only request
+// the next record or comparison named here. No comparison before end of input.
+#[cfg_attr(verus_keep_ghost, verus_spec(a => ensures
+    match a {
+        Action::Existing(i) => i < rows.len() && rows@[i as int].exact &&
+            (forall |j:int| 0 <= j < i ==> !(#[trigger] rows@[j]).exact),
+        _ => forall|j:int| 0<=j<rows.len() ==> !(#[trigger] rows@[j]).exact,
+    },
+    match a {
+        Action::Existing(_) => true,
+        Action::Read => !complete,
+        Action::Cold => complete && (!builder || (forall|j:int| 0<=j<rows.len() ==>
+            (#[trigger] rows@[j]).pending || rows@[j].relation == Relation::Other)),
+        Action::Compare(i) | Action::Reuse(i) => complete && builder && i < rows.len()
+            && !rows@[i as int].pending
+            && (forall |j:int| 0<=j<i ==> (#[trigger] rows@[j]).pending || rows@[j].relation == Relation::Other)
+            && rows@[i as int].relation == (if a == Action::Compare(i) { Relation::Unknown } else { Relation::Ahead }),
+        Action::Reject => complete && builder && (exists |j:int| 0<=j<rows.len() &&
+            !(#[trigger] rows@[j]).pending && rows@[j].relation == Relation::Invalid)
+    },
 ))]
-fn ancestor(ahead: bool, behind: bool, diverged: bool) -> Ancestor {
+fn choose(rows: &[Fact], complete: bool, builder: bool) -> Action {
+    let mut i = 0;
+    #[cfg_attr(verus_keep_ghost, verus_spec(
+        invariant i<=rows.len(), forall|j:int| 0<=j<i ==> !(#[trigger] rows@[j]).exact,
+        decreases rows.len()-i,
+    ))]
+    while i < rows.len() {
+        if rows[i].exact {
+            return Action::Existing(i);
+        }
+        i += 1;
+    }
+    if !complete {
+        return Action::Read;
+    }
+    if !builder {
+        return Action::Cold;
+    }
+    i = 0;
+    #[cfg_attr(verus_keep_ghost, verus_spec(
+        invariant complete, builder, i<=rows.len(),
+            forall|j:int| 0<=j<rows.len() ==> !(#[trigger] rows@[j]).exact,
+            forall|j:int| 0<=j<i ==> (#[trigger] rows@[j]).pending || rows@[j].relation == Relation::Other,
+        decreases rows.len()-i,
+    ))]
+    while i < rows.len() {
+        if !rows[i].pending {
+            match rows[i].relation {
+                Relation::Unknown => return Action::Compare(i),
+                Relation::Ahead => return Action::Reuse(i),
+                Relation::Invalid => return Action::Reject,
+                Relation::Other => (),
+            }
+        }
+        i += 1;
+    }
+    Action::Cold
+}
+
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures
+    r == if ahead { Relation::Ahead } else if behind || diverged { Relation::Other } else { Relation::Invalid }
+))]
+fn relation(ahead: bool, behind: bool, diverged: bool) -> Relation {
     if ahead {
-        Ancestor::Reuse
+        Relation::Ahead
     } else if behind || diverged {
-        Ancestor::Older
+        Relation::Other
     } else {
-        Ancestor::Reject
+        Relation::Invalid
     }
 }
 
@@ -129,28 +181,6 @@ fn ancestor(ahead: bool, behind: bool, diverged: bool) -> Ancestor {
 ))]
 fn retry(limited: bool, attempt: usize, delay: u64, remaining: u64) -> bool {
     limited && attempt < 3 && delay <= remaining
-}
-
-// Start comparison only after the search for an exact hit finishes.
-#[derive(PartialEq, Eq, Debug)]
-enum Lookup {
-    Existing,
-    Compare,
-    NoMatch,
-}
-#[cfg_attr(verus_keep_ghost, verus_spec(next => ensures
-    (next == Lookup::Existing) == covered,
-    (next == Lookup::Compare) == (!covered && builder && count > 0),
-    (next == Lookup::NoMatch) == (!covered && (!builder || count == 0))
-))]
-fn lookup(covered: bool, builder: bool, count: usize) -> Lookup {
-    if covered {
-        Lookup::Existing
-    } else if builder && count != 0 {
-        Lookup::Compare
-    } else {
-        Lookup::NoMatch
-    }
 }
 
 #[cfg_attr(verus_keep_ghost, verus_spec(limited => ensures

@@ -1,5 +1,7 @@
 use super::network::{github, Result, System, Transport};
-use super::{ancestor, asset, bounded_len, coordinate, identifier, scan, stable, Ancestor, Scan};
+use super::{
+    asset, bounded_len, choose, coordinate, identifier, relation, stable, Action, Fact, Relation,
+};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{env, fs, io::Write, thread, time::Duration};
@@ -245,54 +247,54 @@ pub enum Selection {
     Previous(Release),
     None,
 }
-// verus-boundary 39fb1e01ef499a3013dbad253529442fd3bc1f5f9912c53ec626f98687ae1302 Pass published records and GitHub comparisons to scan, lookup and ancestor.
+// verus-boundary a1ac46405a1699939ff1ae7a28bd7892f102aeeb2332e0d66b18230de682fc3e Feed downloaded rows to choose and issue only the comparison it requests.
 pub fn select(io: &impl Transport, source: &str, builder: bool) -> Result<Selection> {
     if !identifier(source.as_bytes(), 40) {
         return Err("invalid pinned Truth source".into());
     }
-    let mut candidates = Vec::new();
-    let mut hit = None;
+    let mut rows = Vec::new();
+    let mut facts = Vec::new();
     visit(io, |r| {
-        match scan(r.source_commit == source, builder, r.pending) {
-            Scan::Covered => {
-                hit = Some(r.tag);
-                return false;
-            }
-            Scan::Save => candidates.push(r),
-            Scan::Skip => {}
-        }
-        true
+        facts.push(Fact {
+            exact: r.source_commit == source,
+            pending: r.pending,
+            relation: Relation::Unknown,
+        });
+        rows.push(r);
+        choose(&facts, false, builder) == Action::Read
     })?;
-    match super::lookup(hit.is_some(), builder, candidates.len()) {
-        super::Lookup::Existing => {
-            return Ok(Selection::Existing(hit.ok_or("missing exact release")?))
-        }
-        super::Lookup::NoMatch => return Ok(Selection::None),
-        super::Lookup::Compare => {}
-    }
-    for r in candidates {
-        let path = format!(
-            "repos/{REPOSITORY}/compare/{}...{source}?per_page=1",
-            r.source_commit
-        );
-        let data = github(io, &["api", "--include", &path])?;
-        let s = &data["status"];
-        match ancestor(s == "ahead", s == "behind", s == "diverged") {
-            Ancestor::Reuse => return Ok(Selection::Previous(r)),
-            Ancestor::Reject => return Err("unexpected GitHub comparison status".into()),
-            Ancestor::Older => {}
+    loop {
+        match choose(&facts, true, builder) {
+            Action::Existing(i) => return Ok(Selection::Existing(rows.swap_remove(i).tag)),
+            Action::Cold => return Ok(Selection::None),
+            Action::Reuse(i) => return Ok(Selection::Previous(rows.swap_remove(i))),
+            Action::Reject => return Err("unexpected GitHub comparison status".into()),
+            Action::Read => return Err("incomplete publication history".into()),
+            Action::Compare(i) => {
+                let path = format!(
+                    "repos/{REPOSITORY}/compare/{}...{source}?per_page=1",
+                    rows[i].source_commit
+                );
+                let data = github(io, &["api", "--include", &path])?;
+                let s = &data["status"];
+                facts[i].relation = relation(s == "ahead", s == "behind", s == "diverged");
+            }
         }
     }
-    Ok(Selection::None)
 }
 
-// verus-boundary 654ba5ac507d1dc54fa320da1c020512978015c032644de4778d34e7814603c1 Decode the action arguments and write the selected JSON and GitHub outputs.
+// verus-boundary cb48c615ff95f089dfdbf0c414ff70d6f13f4f4585d68cf68419c1e2493782a4 Serialize the mirror projection and propagate the last write or flush error.
+pub fn write_history(mut output: impl Write, rows: &[MirrorEntry]) -> Result<()> {
+    serde_json::to_writer(&mut output, rows)?;
+    output.flush()?;
+    Ok(())
+}
+
+// verus-boundary f1e234c19fbab52f3d405bab6eb2385243008f8c97e7c1132205d794c9d864b8 Decode arguments and write the selected file or workflow output.
 pub fn run() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
     match args.as_slice() {
-        [cmd] if cmd == "history" => {
-            serde_json::to_writer(std::io::stdout().lock(), &history(&System)?)?
-        }
+        [cmd] if cmd == "history" => write_history(std::io::stdout().lock(), &history(&System)?)?,
         [cmd, source, files @ ..] if cmd == "select" && files.len() <= 1 => {
             let result = select(&System, source, !files.is_empty())?;
             if let Some(path) = files.first() {
