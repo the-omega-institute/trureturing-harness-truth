@@ -259,6 +259,13 @@ pub fn after(stage: Stage, ok: bool) -> Stage {
         Rejected => Rejected,
     }
 }
+#[cfg_attr(verus_keep_ghost, verus_spec(ok => ensures
+    ok == (stage == Stage::Complete && bytes > 0)
+))]
+pub fn may_emit(stage: Stage, bytes: usize) -> bool {
+    matches!(stage, Stage::Complete) && bytes > 0
+}
+
 #[cfg_attr(verus_keep_ghost, verus_spec(allowed => ensures
     allowed == (current == requested && current != Stage::Rejected && current != Stage::Complete)
 ))]
