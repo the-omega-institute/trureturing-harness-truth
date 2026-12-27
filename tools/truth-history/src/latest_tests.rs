@@ -36,6 +36,7 @@ struct Run {
     lost: bool,
     throttled: bool,
     bad_signature: bool,
+    ambiguous: bool,
     history: Vec<(String, String)>,
 }
 
@@ -94,6 +95,7 @@ impl Run {
             lost: false,
             throttled: false,
             bad_signature: false,
+            ambiguous: false,
         }
     }
     fn check(&self, expected: bool, writes: usize) {
@@ -199,7 +201,13 @@ impl Transport for Run {
                     "publishedAt":format!("2026-12-{}T00:00:00Z",24-i),
                     "releaseAssets":{"nodes":[asset(RECORD,&record(tag,src))]}})
                 }).collect();
-                json!({"data":{"repository":{"releases":{"nodes":rows,"pageInfo":{"hasNextPage":false}}}}}).to_string().into_bytes()
+                let raw=json!({"data":{"repository":{"releases":{"nodes":rows,"pageInfo":{"hasNextPage":false}}}}}).to_string();
+                if self.ambiguous {
+                    raw.replacen(r#""isDraft":false"#, r#""isDraft":false,"isDraft":true"#, 1)
+                        .into_bytes()
+                } else {
+                    raw.into_bytes()
+                }
             }
             ("curl", ["--fail", .., url]) => {
                 let (tag, src) = self
@@ -316,6 +324,22 @@ fn reject_tampering_missing_rows_identity_conflicts_and_off_dev() {
         }
         t.check(false, 0);
     }
+}
+
+#[test]
+fn ambiguous_history_cannot_hide_a_newer_release() {
+    let mut t = Run::new(OLD);
+    t.other_product();
+    t.history.insert(
+        0,
+        (format!("truth-release-{}", "b".repeat(64)), SOURCE.into()),
+    );
+    t.ambiguous = true;
+    t.check(false, 0);
+    t.ambiguous = false;
+    t.check(false, 0);
+    t.history.remove(0);
+    t.check(true, 1);
 }
 
 #[test]

@@ -1,4 +1,4 @@
-use super::network::{github, Result, System, Transport};
+use super::network::{github_object, Result, System, Transport};
 use super::{
     asset, bounded_len, choose, coordinate, identifier, relation, stable, Action, Fact, Relation,
 };
@@ -70,7 +70,7 @@ struct Page {
     page_info: PageInfo,
 }
 
-// verus-boundary de6cc6590607b0ad598b789ff37dbfcbfa302e3e8ef84c27065d6fe47f5d6a23 Read paged GraphQL JSON and sort publication timestamps before bounded_len.
+// verus-boundary 5dbc681ef3dd49c732423ca1469a2a0c89c0e7a54ff94f9437a8287054c72d7a Read unambiguous GraphQL pages and sort publication timestamps before bounded_len.
 fn list(io: &impl Transport) -> Result<Vec<Row>> {
     let mut rows = Vec::new();
     let mut cursors = std::collections::HashSet::new();
@@ -93,7 +93,7 @@ fn list(io: &impl Transport) -> Result<Vec<Row>> {
         if let Some(c) = &cursor {
             args.extend(["-f", c]);
         }
-        let mut data = github(io, &args)?;
+        let mut data = github_object(io, &args)?;
         let page: Page = serde_json::from_value(data["data"]["repository"]["releases"].take())?;
         for r in page.nodes {
             let valid = r
@@ -245,7 +245,7 @@ pub enum Selection {
     Previous(Release),
     None,
 }
-// verus-boundary a1ac46405a1699939ff1ae7a28bd7892f102aeeb2332e0d66b18230de682fc3e Feed downloaded rows to choose and issue only the comparison it requests.
+// verus-boundary 0740d3c97c1bcbb08948aa0806dfa6d8936683c8de418a2373e29e1606c07bc4 Feed downloaded rows and unambiguous GitHub comparisons to choose.
 pub fn select(io: &impl Transport, source: &str, builder: bool) -> Result<Selection> {
     if !identifier(source.as_bytes(), 40) {
         return Err("invalid pinned Truth source".into());
@@ -273,7 +273,7 @@ pub fn select(io: &impl Transport, source: &str, builder: bool) -> Result<Select
                     "repos/{REPOSITORY}/compare/{}...{source}?per_page=1",
                     rows[i].source_commit
                 );
-                let data = github(io, &["api", "--include", &path])?;
+                let data = github_object(io, &["api", "--include", &path])?;
                 let s = &data["status"];
                 facts[i].relation = relation(s == "ahead", s == "behind", s == "diverged");
             }
