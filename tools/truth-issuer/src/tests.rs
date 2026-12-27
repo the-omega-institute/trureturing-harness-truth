@@ -135,6 +135,7 @@ fn changed_stream_length_and_output_errors_are_fatal() {
     }
     struct Sink {
         left: usize,
+        fail_flush: bool,
     }
     impl Write for Sink {
         fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
@@ -143,15 +144,30 @@ fn changed_stream_length_and_output_errors_are_fatal() {
             Ok(written)
         }
         fn flush(&mut self) -> std::io::Result<()> {
-            Err(std::io::Error::other("flush failed"))
+            if self.fail_flush {
+                Err(std::io::Error::other("flush failed"))
+            } else {
+                Ok(())
+            }
         }
     }
     let root = tempfile::tempdir().unwrap();
     let dir = root.path().join("bundle");
     let (id, record) = release(&dir);
-    for left in [0, 27, usize::MAX] {
-        assert!(package::archive(&dir, &id[7..], &record, Sink { left }).is_err());
+    let write =
+        |left, fail_flush| package::archive(&dir, &id[7..], &record, Sink { left, fail_flush });
+    for left in [0, 27] {
+        let err = write(left, false).unwrap_err();
+        assert_eq!(
+            err.downcast_ref::<std::io::Error>().unwrap().kind(),
+            std::io::ErrorKind::WriteZero
+        );
     }
+    assert_eq!(
+        write(usize::MAX, true).unwrap_err().to_string(),
+        "flush failed"
+    );
+    write(usize::MAX, false).unwrap();
 }
 
 #[test]
