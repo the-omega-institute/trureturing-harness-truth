@@ -119,13 +119,15 @@ mod registry {
         Ok(serde_json::from_slice(bytes)?)
     }
 
-    // verus-boundary 3bd23e0a691e6ae5b9f6a59bfa3ceb3682f228ed20d77eac639d625688d77938 Stream the archive hash, exchange ORAS commands and decode fields for admitted, lookup, measured, asset and subject before writing Actions output.
-    pub fn publish(
-        dir: &Path,
-        build: Build<'_>,
-        mut invoke: impl FnMut(&mut Command, Duration) -> Result<Reply>,
-        mut out: impl Write,
-    ) -> Result<()> {
+    pub struct Issued {
+        pub id: String,
+        pub size: u64,
+        pub digest: String,
+        pub record_size: u64,
+    }
+
+    // verus-boundary d23302cb4d4b8dbbe42bf7ff7defc457b55a7cd89b42283c3c4806d103c74307 Read the publication record and stream the archive digest for coordinate and admitted.
+    pub fn issued(dir: &Path, build: &Build<'_>) -> Result<Issued> {
         let bytes = fs::read(dir.join(RECORD))?;
         let data = document(&bytes)?;
         let publication: Publication = serde_json::from_slice(&bytes)?;
@@ -149,6 +151,27 @@ mod registry {
         ) {
             return Err("assets disagree with the admitted build".into());
         }
+        Ok(Issued {
+            id: publication.release_digest,
+            size,
+            digest,
+            record_size: bytes.len() as u64,
+        })
+    }
+
+    // verus-boundary a92a384826eae377530dd12d340c3ce54a1396b41a8cbfed34ad26839c76bde2 Stream the archive hash, exchange ORAS commands and decode fields for admitted, lookup, measured, asset and subject before writing Actions output.
+    pub fn publish(
+        dir: &Path,
+        build: Build<'_>,
+        mut invoke: impl FnMut(&mut Command, Duration) -> Result<Reply>,
+        mut out: impl Write,
+    ) -> Result<()> {
+        let issued = issued(dir, &build)?;
+        let id = &issued.id;
+        let hash = &id[7..];
+        let name = format!("truth-release-{hash}.tar.gz");
+        let size = issued.size;
+        let digest = issued.digest;
         let registry = format!("ghcr.io/{REPOSITORY}/truth-release");
         let tag = format!("{registry}:release-{hash}");
         // ORAS 1.3.0 wraps the registry's 404 with both the raw and resolved reference.

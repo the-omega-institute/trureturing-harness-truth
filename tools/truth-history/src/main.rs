@@ -9,6 +9,9 @@ mod assembly_tests;
 mod canonical;
 #[cfg(not(verus_keep_ghost))]
 mod downloads;
+mod draft;
+#[cfg(test)]
+mod draft_tests;
 mod generation;
 #[cfg(not(verus_keep_ghost))]
 mod handoff;
