@@ -131,7 +131,7 @@ fn list(io: &impl Transport) -> Result<Vec<Row>> {
     Ok(rows)
 }
 
-// verus-boundary e888e6660d7100ef515f31e5bef5d3cfba3486a6df715f830d90e9cb6cf53ec7 Measure the record bytes and decode JSON for asset and coordinate.
+// verus-boundary b583f00ab849bdc50530250faf274065f0d6081cb0b02c7dcea6ddbae3157efe Measure the record bytes and decode JSON for asset and coordinate.
 fn fetch(io: &impl Transport, row: Row) -> Result<Release> {
     let url = format!(
         "https://github.com/{REPOSITORY}/releases/download/{}/{RECORD}",
@@ -151,7 +151,7 @@ fn fetch(io: &impl Transport, row: Row) -> Result<Release> {
         ],
         Duration::from_secs(120),
     )?;
-    if !response.ok {
+    if response.code != Some(0) {
         return Err(format!("cannot read {}", row.tag_name).into());
     }
     let bytes = response.stdout;

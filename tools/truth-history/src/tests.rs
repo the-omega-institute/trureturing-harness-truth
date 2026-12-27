@@ -88,7 +88,7 @@ impl Transport for Mock {
             _ => panic!("unexpected executable"),
         }
         Ok(Reply {
-            ok: status == 0,
+            code: Some(status),
             stdout: body,
             stderr: Vec::new(),
         })
@@ -314,7 +314,7 @@ fn limit_retries_only_within_budget() {
                 )
             );
             Ok(Reply {
-                ok: false,
+                code: Some(1),
                 stdout: self.0.to_vec(),
                 stderr: vec![],
             })

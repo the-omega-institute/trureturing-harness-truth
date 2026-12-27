@@ -1,7 +1,7 @@
 //! Download current Report inputs and stage a predecessor only after admission.
 use crate::{
     asset, coordinate, identifier,
-    network::Result,
+    network::{Result, System, Transport},
     reader::{Publication, Release, RECORD, REPOSITORY},
     report,
     shards::{self, Index},
@@ -14,7 +14,7 @@ use std::{
     fs::{self, File},
     io::{self, BufReader, Read, Seek, SeekFrom},
     path::Path,
-    process::Command,
+    time::Duration,
 };
 
 const RAW: &str = "raw-lean-report.json";
@@ -39,39 +39,51 @@ pub trait Source {
     fn fetch(&self, version: &str, name: &str, to: &Path, optional: bool) -> Result<bool>;
 }
 
-pub struct Public;
-impl Source for Public {
-    // verus-boundary bc7ee4fe1a71c5ca7431897dc814eb0ffcc5ad78dd86afdde75b3c222168995a Stream a GitHub release asset to private storage and pass the curl exit code and final HTTP status to downloaded.
+pub struct Public<T>(pub T);
+impl<T: Transport> Source for Public<T> {
+    // verus-boundary 4253c69928b290447b8f9a8bae812c283449a4909cd819cf729f6ac60edba7ea Stream a GitHub release asset to private storage and pass the curl exit code and final HTTP status to downloaded.
     fn fetch(&self, version: &str, name: &str, to: &Path, optional: bool) -> Result<bool> {
         let url = format!(
             "https://github.com/{REPOSITORY}/releases/download/{}/{}",
             utf8_percent_encode(version, SAFE),
             utf8_percent_encode(name, SAFE)
         );
-        let r = Command::new("curl")
-            .args([
+        let out = to.to_str().ok_or("non-UTF-8 output path")?;
+        let r = self.0.read(
+            "curl",
+            &[
                 "--fail",
                 "--location",
                 "--silent",
                 "--show-error",
                 "--retry",
                 "3",
+                "--speed-limit",
+                "1",
+                "--speed-time",
+                "120",
                 "--output",
-            ])
-            .arg(to)
-            .args(["--write-out", "%{http_code}", "--", &url])
-            .output()?;
+                out,
+                "--write-out",
+                "%{http_code}",
+                "--",
+                &url,
+            ],
+            Duration::from_secs(4 * 60 * 60),
+        )?;
         match report::downloaded(
-            r.status.success(),
+            r.code == Some(0),
             optional,
-            r.status.code() == Some(22),
+            r.code == Some(22),
             r.stdout == b"404",
         ) {
             report::Download::Accept => Ok(true),
             report::Download::Cold => Ok(false),
-            report::Download::Reject => {
-                Err(format!("asset download failed for {version}/{name} ({})", r.status).into())
-            }
+            report::Download::Reject => Err(format!(
+                "asset download failed for {version}/{name} (exit {:?})",
+                r.code
+            )
+            .into()),
         }
     }
 }
@@ -304,7 +316,7 @@ pub fn read(
     Ok(())
 }
 
-// verus-boundary 40646b80d8d35c499b41e6220ae819cbee37d99fcb20ac54dddc1f9f83836986 Receive the workflow's explicit pinned inputs and the source-relative Inspector contract.
+// verus-boundary 11bb872a3dbf2d74bcc2c12de7601f10f32ab7fb8bdff6eedcf0ba47040d45fa Receive the workflow's explicit pinned inputs and the source-relative Inspector contract.
 pub fn run(args: &[String]) -> Result<()> {
     let [commit, digest, selection, base, inventory, modules] = args else {
         return Err(
@@ -314,7 +326,7 @@ pub fn run(args: &[String]) -> Result<()> {
     };
     wire(Path::new(".config/mise/conf.d/lean-inspector.toml"))?;
     read(
-        &Public,
+        &Public(System),
         commit,
         digest,
         Path::new(selection),

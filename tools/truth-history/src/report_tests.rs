@@ -201,10 +201,23 @@ fn downloads_require_index_digest_and_verified_shard_before_exposing_files() {
         assert!(Store::fixture(data).read(d.path(), &Value::Null).is_err());
         untouched(d.path());
     }
-    let mut s = fixture();
-    s.files.get_mut(&(inherited(), ASSET.into())).unwrap()[0] ^= 1;
-    assert!(s.read(d.path(), &Value::Null).is_err());
-    untouched(d.path());
+    for field in ["bytes", "sha256"] {
+        let mut s = fixture();
+        let meta = s
+            .files
+            .get_mut(&(version('b'), "index.json".into()))
+            .unwrap();
+        let mut v: Value = serde_json::from_slice(meta).unwrap();
+        v["shards"]["first"][field] = if field == "sha256" {
+            json!(hash(b"different"))
+        } else {
+            json!(999999)
+        };
+        *meta = v.to_string().into_bytes();
+        let err = s.read(d.path(), &Value::Null).unwrap_err();
+        assert!(err.to_string().contains("shard differs from index"));
+        untouched(d.path());
+    }
     fixture().read(d.path(), &Value::Null).unwrap();
 }
 
@@ -310,4 +323,75 @@ fn incompatible_incomplete_and_divergent_predecessors_have_distinct_outcomes() {
             untouched(d.path());
         }
     }
+}
+
+#[test]
+fn production_download_arguments_and_process_failures_are_distinct() {
+    use crate::network::{Reply, Transport};
+    use std::{sync::Mutex, time::Duration};
+    struct Mock(Mutex<Vec<(Option<i32>, &'static [u8])>>);
+    impl Transport for Mock {
+        fn read(&self, program: &str, args: &[&str], timeout: Duration) -> Result<Reply> {
+            assert_eq!(program, "curl");
+            assert_eq!(timeout, Duration::from_secs(14400));
+            assert_eq!(args,["--fail","--location","--silent","--show-error","--retry","3",
+            "--speed-limit","1","--speed-time","120","--output","/test output/index",
+            "--write-out","%{http_code}","--","https://github.com/the-omega-institute/trureturing/releases/download/tag-2/old%20index.json"]);
+            let (code, stdout) = self.0.lock().unwrap().pop().unwrap();
+            if stdout == b"timeout" {
+                return Err("curl read timed out".into());
+            }
+            Ok(Reply {
+                code,
+                stdout: stdout.to_vec(),
+                stderr: b"mock stderr".to_vec(),
+            })
+        }
+        fn pause(&self, _: u64) {
+            panic!("curl owns its own retries")
+        }
+    }
+    let public = downloads::Public(Mock(Mutex::new(vec![
+        (Some(0), b"200"),
+        (None, b"timeout"),
+        (None, b"404"),
+        (Some(28), b"404"),
+        (Some(22), b"503"),
+        (Some(22), b"404"),
+        (Some(22), b"404"),
+    ])));
+    let get = |optional| {
+        public.fetch(
+            "tag-2",
+            "old index.json",
+            Path::new("/test output/index"),
+            optional,
+        )
+    };
+    assert!(!get(true).unwrap());
+    assert!(get(false).is_err());
+    for _ in 0..3 {
+        assert!(get(true).is_err());
+    }
+    assert!(get(true).unwrap_err().to_string().contains("timed out"));
+    assert!(get(true).unwrap());
+    assert!(public.0 .0.lock().unwrap().is_empty());
+}
+
+#[test]
+fn refuses_bad_predecessor_asset_before_exposing_files_then_recovers() {
+    let d = tempfile::tempdir().unwrap();
+    let mut store = fixture();
+    let record = store.bundle(WIRE, true, false);
+    store.old(index('a', b""));
+    for asset in 0..2 {
+        let mut bad = record.clone();
+        bad["releaseAssets"]["nodes"][asset]["digest"] =
+            json!(format!("sha256:{}", "0".repeat(64)));
+        let error = store.read(d.path(), &bad).unwrap_err();
+        assert!(error.to_string().contains("published digest or size"));
+        untouched(d.path());
+    }
+    store.read(d.path(), &record).unwrap();
+    assert_eq!(names(d.path(), "base/reuse.json"), json!(["A", "N.B"]));
 }
