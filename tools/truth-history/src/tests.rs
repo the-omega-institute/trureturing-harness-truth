@@ -263,11 +263,10 @@ fn duplicate_asset_fails_and_clean_retry_is_accepted() {
         list.push(list[0].clone());
     }
     assert!(history(&m).is_err());
-    let rows = serde_json::to_value(history(&fixture()).unwrap()).unwrap();
-    assert_eq!(
-        rows[0],
-        json!({"tagName":format!("truth-release-{}","b".repeat(64)),"source_commit":"b".repeat(40),"pending":true})
-    );
+    let rows = history(&fixture()).unwrap();
+    assert_eq!(rows[0].tag, format!("truth-release-{}", "b".repeat(64)));
+    assert_eq!(rows[0].source_commit, "b".repeat(40));
+    assert!(rows[0].pending);
 }
 #[test]
 fn exact_record_ends_the_scan_before_an_unrelated_older_failure() {
@@ -277,27 +276,6 @@ fn exact_record_ends_the_scan_before_an_unrelated_older_failure() {
         select(&m, &"b".repeat(40), false).unwrap(),
         Selection::Existing(_)
     ));
-}
-
-#[test]
-fn flush_failure_is_a_failed_handoff() {
-    struct Full;
-    impl std::io::Write for Full {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            Ok(bytes.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> {
-            Err(std::io::Error::other("full"))
-        }
-    }
-    let data = history(&fixture()).unwrap();
-    assert!(write_history(Full, &data).is_err());
-    let mut out = Vec::new();
-    write_history(&mut out, &data).unwrap();
-    assert_eq!(
-        serde_json::from_slice::<Value>(&out).unwrap(),
-        serde_json::to_value(data).unwrap()
-    );
 }
 
 #[test]

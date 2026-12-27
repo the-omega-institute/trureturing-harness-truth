@@ -1203,6 +1203,43 @@
       }
     },
     {
+      "path": "tools/truth-history/src/latest.rs",
+      "owner": "host-registrations",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "test-execution",
+          "to": "test:rust-proof-policy-tests"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
+        }
+      ],
+      "verification": {
+        "role": "program",
+        "roots": [
+          {
+            "path": "tools/truth-history/src/main.rs",
+            "operation": "verify.truth-history"
+          }
+        ]
+      }
+    },
+    {
+      "path": "tools/truth-history/src/latest_tests.rs",
+      "owner": "host",
+      "surface": "test",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
+        }
+      ]
+    },
+    {
       "path": "tools/truth-history/src/main.rs",
       "owner": "host-registrations",
       "surface": "product",

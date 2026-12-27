@@ -17,6 +17,9 @@ mod generation;
 mod handoff;
 #[cfg(not(verus_keep_ghost))]
 mod inspector;
+mod latest;
+#[cfg(test)]
+mod latest_tests;
 #[cfg(not(verus_keep_ghost))]
 mod network;
 mod oci;

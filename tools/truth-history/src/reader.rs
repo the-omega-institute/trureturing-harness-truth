@@ -220,15 +220,13 @@ fn visit(io: &impl Transport, mut consume: impl FnMut(Release) -> bool) -> Resul
     Ok(())
 }
 
-#[derive(Serialize)]
 pub struct MirrorEntry {
-    #[serde(rename = "tagName")]
     pub(crate) tag: String,
     pub source_commit: String,
     pub(crate) pending: bool,
 }
 
-// verus-boundary 533ce166e998189f480d90a7e8875e1018825bcfc2f33b5a462d1d41d631b0b7 Project verified rows to the mirror JSON fields.
+// verus-boundary 533ce166e998189f480d90a7e8875e1018825bcfc2f33b5a462d1d41d631b0b7 Collect verified mirror coordinates for planning and Latest recovery.
 pub fn history(io: &impl Transport) -> Result<Vec<MirrorEntry>> {
     let mut rows = Vec::new();
     visit(io, |r| {
@@ -283,14 +281,7 @@ pub fn select(io: &impl Transport, source: &str, builder: bool) -> Result<Select
     }
 }
 
-// verus-boundary cb48c615ff95f089dfdbf0c414ff70d6f13f4f4585d68cf68419c1e2493782a4 Serialize the mirror projection and propagate the last write or flush error.
-pub fn write_history(mut output: impl Write, rows: &[MirrorEntry]) -> Result<()> {
-    serde_json::to_writer(&mut output, rows)?;
-    output.flush()?;
-    Ok(())
-}
-
-// verus-boundary 7129a9dbd82488253cf1c7e6f96847003189cc39b05e24c5ed235e46dabf142b Decode arguments and write the selected file or workflow output.
+// verus-boundary 2006e3655b50938d6efd49bf6cd211034928e7cc6e4e32aa2122016303c69585 Decode arguments and write the selected file or workflow output.
 pub fn run() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
     match args.as_slice() {
@@ -300,7 +291,7 @@ pub fn run() -> Result<()> {
         [cmd, rest @ ..] if cmd == "assemble" => crate::handoff::run(rest)?,
         [cmd, dir] if cmd == "verify" => crate::public::run(dir)?,
         [cmd] if cmd == "generations" => crate::planner::run()?,
-        [cmd] if cmd == "history" => write_history(std::io::stdout().lock(), &history(&System)?)?,
+        [cmd, dir] if cmd == "promote" => crate::latest::run(dir)?,
         [cmd, source, files @ ..] if cmd == "select" && files.len() <= 1 => {
             let result = select(&System, source, !files.is_empty())?;
             if let Some(path) = files.first() {
@@ -319,7 +310,7 @@ pub fn run() -> Result<()> {
             }
         }
         _ => return Err(
-            "expected assemble, reports, generations, history, verify PUBLIC_DIR, oci ASSETS, publish ASSETS or select SOURCE [FILE]"
+            "expected assemble, reports, generations, promote PUBLIC_DIR, verify PUBLIC_DIR, oci ASSETS, publish ASSETS or select SOURCE [FILE]"
                 .into(),
         ),
     }

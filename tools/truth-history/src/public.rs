@@ -122,20 +122,20 @@ mod mirror {
         time::Duration,
     };
 
-    const REGISTRY: &str = "ghcr.io/the-omega-institute/trureturing/truth-release";
+    pub(crate) const REGISTRY: &str = "ghcr.io/the-omega-institute/trureturing/truth-release";
     const WORKFLOW: &str = ".github/workflows/truth-release-publish.yml";
     const READ: Duration = Duration::from_secs(180);
 
-    // verus-boundary 8f1b6700ef3e67de157cba5ad5a6680a936a30cebd54505a0521e9b7fcac9cb2 Build the GitHub release or commit resource path for the checked object reader.
-    fn get(io: &impl Transport, path: &str) -> Result<Value> {
+    // verus-boundary ccf8eaea3ab64c532cd502b0f02058a7de1aa12970b9255aa696ee1c4183e71c Build the GitHub release or commit resource path for the checked object reader.
+    pub(crate) fn get(io: &impl Transport, path: &str) -> Result<Value> {
         github_object(
             io,
             &["api", "--include", &format!("repos/{REPOSITORY}/{path}")],
         )
     }
 
-    // verus-boundary f9329a638575ffe1420b2b6944a78d365d2f4146a04e2156e81362e32271eb5f Extract the fixed tag prefix and pass the remaining bytes to identifier.
-    fn release_id(tag: &str) -> Result<String> {
+    // verus-boundary 20475be215fdddb082651d6c38809c965a23a5a47432edb4f9600b8908c6e872 Extract the fixed tag prefix and pass the remaining bytes to identifier.
+    pub(crate) fn release_id(tag: &str) -> Result<String> {
         let hash = tag
             .strip_prefix("truth-release-")
             .filter(|s| identifier(s.as_bytes(), 64))
@@ -143,13 +143,13 @@ mod mirror {
         Ok(format!("sha256:{hash}"))
     }
 
-    struct Asset<'a> {
+    pub(crate) struct Asset<'a> {
         pub size: u64,
         pub digest: &'a str,
     }
 
-    // verus-boundary 980a5f68f5e6ac8e49295db77c85114426fca7d0f81c1ce24576d24e9b8f6240 Read matching asset names, state, size and digest fields for listed.
-    fn metadata<'a>(release: &'a Value, name: &str) -> Result<Asset<'a>> {
+    // verus-boundary 16986f1e6a7ac938dca47454e462b0a11cd5203ebd3eeee44e111ec17cf89284 Read matching asset names, state, size and digest fields for listed.
+    pub(crate) fn metadata<'a>(release: &'a Value, name: &str) -> Result<Asset<'a>> {
         let mut rows = release["assets"]
             .as_array()
             .ok_or("missing public assets")?
@@ -327,8 +327,8 @@ mod mirror {
         Err("no matching Truth subject and certified producer".into())
     }
 
-    // verus-boundary 7f6cee904a4da60566635f3fa48d0b1d69f2bbc389e0d39e3b3e419ea906b811 Collect distinct, validated OCI digests from release notes and apply sole.
-    fn reference(body: &str) -> Result<&str> {
+    // verus-boundary 2719f137af3feac120235ade0f09c4bf16aa8f2712df6e694236d95a817dadb8 Collect distinct, validated OCI digests from release notes and apply sole.
+    pub(crate) fn reference(body: &str) -> Result<&str> {
         let prefix = format!("{REGISTRY}@");
         let mut digests = BTreeSet::new();
         for part in body.split(&prefix).skip(1) {
@@ -355,13 +355,13 @@ mod mirror {
         pub record: Vec<u8>,
     }
 
-    // verus-boundary e31a14de845c157886bfb3089ef5a9c0612cce0b6e1d452eb3a7098509adc6c3 Read the release, record, Git tree and immutable OCI objects. Decode metadata for stable_release, coordinate, pinned and check_manifest.
+    // verus-boundary 7f5db94b66a4ee654b655f9e521477a474a8616afa8355e5bd6c61a63d2facbb Read the release, record, Git tree and immutable OCI objects. Decode metadata for stable_release, coordinate, pinned and check_manifest.
     fn inspect(
         io: &impl Transport,
         release: &Value,
         tag: &str,
         dir: &Path,
-        expected: &str,
+        expected: Option<&str>,
     ) -> Result<Public> {
         let id = release_id(tag)?;
         if !stable_release(
@@ -393,7 +393,7 @@ mod mirror {
         {
             return Err("invalid public Truth record".into());
         }
-        {
+        if let Some(expected) = expected {
             let commit = get(io, &format!("git/commits/{source}"))?;
             if !pinned(
                 source == expected,
@@ -440,6 +440,14 @@ mod mirror {
         })
     }
 
+    // The current Latest needs its attested layer metadata and record for
+    // ordering. Only the candidate goes through full download and admission.
+    // verus-boundary 884b01e6a09203048a8775dc3634aacdc36132f4e70ed9b1ee10e284a3503e84 Create a private directory for the current Latest record and return the source from inspect.
+    pub(crate) fn latest_source(io: &impl Transport, release: &Value, tag: &str) -> Result<String> {
+        let temp = tempfile::tempdir()?;
+        Ok(inspect(io, release, tag, temp.path(), None)?.source)
+    }
+
     // verus-boundary 54755c23e105198384d33c469d190dec39bef253f8a1b9bd3d61d0c177a8b05c Stream gzip and tar framing, pass record type, size and bytes to member and same_bytes and check stream termination.
     fn record_digest(path: &Path, expected: &[u8]) -> Result<String> {
         let mut tar = tar::Archive::new(MultiGzDecoder::new(BufReader::new(fs::File::open(path)?)));
@@ -482,7 +490,7 @@ mod mirror {
         Ok(pins::hash(expected)[7..].to_owned())
     }
 
-    // verus-boundary 4c22d1041a82a88f3d3e16d88f74469ad203cdd7e5c0d5ccb1d3a7a740a0da62 Read the published pair and append the measured, attested coordinates to the workflow output.
+    // verus-boundary c7a2b254673290a069ccbc025a209ba820fd07ce3aa48631bc49cae1aa5114d8 Read the published pair and append the measured, attested coordinates to the workflow output.
     pub fn verify(
         io: &impl Transport,
         tag: &str,
@@ -492,7 +500,7 @@ mod mirror {
     ) -> Result<()> {
         release_id(tag)?;
         let release = get(io, &format!("releases/tags/{tag}"))?;
-        let public = inspect(io, &release, tag, dir, source)?;
+        let public = inspect(io, &release, tag, dir, Some(source))?;
         let hash = record_digest(&dir.join(format!("{tag}.tar.gz")), &public.record)?;
         writeln!(
             output,
