@@ -1,0 +1,10 @@
+name: Install registered tools
+description: Resolve the registered release channels with the job's read-only access.
+runs:
+  using: composite
+  steps:
+    - name: Install selected Chrono releases
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: sh .chrono-harness/ci/bootstrap.sh

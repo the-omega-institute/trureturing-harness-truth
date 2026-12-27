@@ -23,8 +23,9 @@
     "branch_creation_base_ref": ":default",
     "timeout_minutes": 45,
     "bootstrap": [
-      "sh",
-      ".chrono-harness/ci/bootstrap.sh"
+      "mise",
+      "install",
+      "rust"
     ],
     "runner": ".chrono-harness/bin/chrono-harness",
     "generator": ".chrono-harness/bin/chrono-ci",
@@ -42,8 +43,9 @@
       "runs_on": "ubuntu-24.04",
       "timeout_minutes": 45,
       "bootstrap": [
-        "sh",
-        ".chrono-harness/ci/bootstrap.sh"
+        "mise",
+        "install",
+        "rust"
       ],
       "context_path": ".chrono-harness/state/rust-proof-policy/event.json",
       "artifact_directory": ".chrono-harness/state/rust-proof-policy/"
@@ -68,13 +70,19 @@
   },
   "job_gating": {
     "schema": "chrono-job-gating/v1",
+    "component_actions": {
+      "detect": "$/.chrono-harness/ci/install",
+      "unit_rust-proof-policy": "$/.chrono-harness/ci/install",
+      "aggregate": "$/.chrono-harness/ci/install"
+    },
     "aggregate_name_by_event": true,
     "detector": {
       "runs_on": "ubuntu-24.04",
       "timeout_minutes": 45,
       "bootstrap": [
-        "sh",
-        ".chrono-harness/ci/bootstrap.sh"
+        "mise",
+        "install",
+        "rust"
       ],
       "sparse_checkout": [
         ".chrono-harness/",

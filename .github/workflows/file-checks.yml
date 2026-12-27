@@ -48,10 +48,12 @@ jobs:
             .github/workflows/file-checks.yml
             .config/mise/conf.d/
           persist-credentials: true
+      - name: Install registered Chrono components
+        uses: $/.chrono-harness/ci/install
       - name: Bootstrap registered detector tools
         shell: bash
         run: |
-          'sh' '.chrono-harness/ci/bootstrap.sh'
+          'mise' 'install' 'rust'
       - name: Detect required units from fixed Git endpoints
         id: detect
         shell: bash
@@ -85,10 +87,12 @@ jobs:
           fetch-depth: 0
           filter: blob:none
           persist-credentials: true
+      - name: Install registered Chrono components
+        uses: $/.chrono-harness/ci/install
       - name: Bootstrap registered tools
         shell: bash
         run: |
-          'sh' '.chrono-harness/ci/bootstrap.sh'
+          'mise' 'install' 'rust'
       - name: Download measured rust-proof-policy baseline inputs
         if: ${{ fromJSON(needs.detect.outputs.detection).base == '89253c92663bef51485ce1da0fd68d27f631912d' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
@@ -135,10 +139,12 @@ jobs:
           fetch-depth: 0
           filter: blob:none
           persist-credentials: true
+      - name: Install registered Chrono components
+        uses: $/.chrono-harness/ci/install
       - name: Bootstrap registered tools
         shell: bash
         run: |
-          'sh' '.chrono-harness/ci/bootstrap.sh'
+          'mise' 'install' 'rust'
       - name: Canonical harness check
         shell: bash
         env:
@@ -168,10 +174,12 @@ jobs:
           ref: ${{ inputs.candidate || github.sha }}
           fetch-depth: 0
           persist-credentials: true
+      - name: Install registered Chrono components
+        uses: $/.chrono-harness/ci/install
       - name: Bootstrap registered tools
         shell: bash
         run: |
-          'sh' '.chrono-harness/ci/bootstrap.sh'
+          'mise' 'install' 'rust'
       - name: Canonical harness check
         shell: bash
         env:

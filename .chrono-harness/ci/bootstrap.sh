@@ -103,10 +103,7 @@ else
     export PATH
     printf '%s\n' "$mise_directory" > "$bootstrap_paths" || exit $?
 fi
+# Release selection is complete. Binding and the following Rust step need no token.
+unset GH_TOKEN
 GITHUB_PATH=$bootstrap_paths /bin/sh "$launcher" ci-bootstrap "$0" || exit $?
-
-if [ -x .chrono-harness/bin/verus ]; then
-    mise install rust || exit $?
-fi
-
 cat "$bootstrap_paths" >> "$github_path"

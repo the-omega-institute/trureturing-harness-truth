@@ -109,6 +109,18 @@
       }
     },
     {
+      "path": ".chrono-harness/ci/install/action.yml",
+      "owner": "host",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/file-checks.yml"
+        }
+      ]
+    },
+    {
       "path": ".chrono-harness/config-linux-x86_64.json",
       "owner": "host",
       "surface": "judge-policy",
