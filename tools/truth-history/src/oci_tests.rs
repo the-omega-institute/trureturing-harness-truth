@@ -184,7 +184,6 @@ fn failed_lookup_does_not_authorize_an_upload() {
         reply(Some(1), b"", &format!("permission denied\n{detail}")),
         reply(Some(1), b"", &format!("timeout: {}: not found", a.tag)),
         ok(b"{}"),
-        ok(br#"{"size":1,"size":2}"#),
     ] {
         a.check(vec![(Op::Describe, res)], false);
     }
@@ -217,10 +216,11 @@ fn descriptor_must_name_the_exact_manifest() {
             false,
         );
     }
-    a.check(
-        read(br#"{"layers":[{"digest":"one","digest":"two"}]}"#),
-        false,
-    );
+    // Each object would otherwise pass a last-key-wins decoder.
+    let duplicate_size = format!(r#"{{"size":0,"digest":"{key}","size":{}}}"#, raw.len());
+    a.check(vec![(Op::Describe, ok(duplicate_size.as_bytes()))], false);
+    let duplicate_digest = raw.replacen(r#""digest":"#, r#""digest":"wrong","digest":"#, 1);
+    a.check(read(duplicate_digest.as_bytes()), false);
     a.check(read(raw.as_bytes()), true);
 }
 
