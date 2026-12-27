@@ -139,7 +139,17 @@ impl Fixture {
                 );
                 assert_eq!(
                     &args[..3],
-                    ["release", if upload { "upload" } else { op }, &self.tag]
+                    [
+                        "release",
+                        if upload {
+                            "upload"
+                        } else if op == "delete-record" {
+                            "delete-asset"
+                        } else {
+                            op
+                        },
+                        &self.tag
+                    ]
                 );
                 assert_eq!(&args[args.len() - 2..], ["--repo", REPOSITORY]);
                 let rest = &args[3..args.len() - 2];
@@ -155,6 +165,7 @@ impl Fixture {
                         ]
                     ),
                     "delete-asset" => assert_eq!(rest, [&archive, "--yes"]),
+                    "delete-record" => assert_eq!(rest, [RECORD, "--yes"]),
                     "upload" => assert_eq!(rest, paths.each_ref().map(|p| p.to_str().unwrap())),
                     "upload-archive" => assert_eq!(rest, [paths[0].to_str().unwrap()]),
                     "upload-record" => assert_eq!(rest, [paths[1].to_str().unwrap()]),
@@ -258,6 +269,54 @@ fn inspect_both_names_before_removing_a_starter() {
         .unwrap()
         .push(f.rows[0].clone());
     f.run(found(rest), &[], None, false);
+}
+
+#[test]
+fn duplicate_fields_cannot_authorize_draft_writes() {
+    let f = Fixture::new();
+    let mut missing = response(graph(Value::Null));
+    missing.stdout = String::from_utf8(missing.stdout)
+        .unwrap()
+        .replace(
+            r#""release":null"#,
+            r#""release":{"databaseId":19},"release":null"#,
+        )
+        .into_bytes();
+    f.run(vec![(true, missing)], &[], None, false);
+
+    let mut rest = f.draft();
+    rest["assets"][0]["digest"] = json!("conflict");
+    let mut reads = found(rest);
+    reads[1].1.stdout = std::str::from_utf8(&reads[1].1.stdout)
+        .unwrap()
+        .replacen(
+            r#""state":"uploaded""#,
+            r#""state":"uploaded","st\u0061te":"starter""#,
+            1,
+        )
+        .into_bytes();
+    f.run(reads, &[], None, false);
+}
+
+#[test]
+fn resume_after_the_second_starter_delete_fails() {
+    let f = Fixture::new();
+    let mut rest = f.draft();
+    rest["assets"][0]["state"] = json!("starter");
+    rest["assets"][1]["state"] = json!("starter");
+    f.run(
+        found(rest.clone()),
+        &["delete-asset", "delete-record"],
+        Some("delete-record"),
+        false,
+    );
+    rest["assets"].as_array_mut().unwrap().remove(0);
+    f.run(
+        found(rest),
+        &["delete-record", "upload", "edit"],
+        None,
+        true,
+    );
 }
 
 #[test]

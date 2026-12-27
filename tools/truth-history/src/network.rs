@@ -101,6 +101,14 @@ pub fn github(io: &impl Transport, argv: &[&str]) -> Result<Value> {
     Ok(serde_json::from_slice(&bytes)?)
 }
 
+// Publication decisions require an object with unambiguous fields, including each asset.
+// verus-boundary 87e8802a9b500e345140fa082296c3a505e16bd18c37ecae5d20661a77412e08 Read raw GitHub JSON and reject duplicate keys before Serde materializes an object.
+pub fn github_object(io: &impl Transport, argv: &[&str]) -> Result<Value> {
+    let bytes = request(io, argv, false)?.ok_or("missing GitHub response")?;
+    crate::canonical::checked_fields(&bytes)?;
+    Ok(serde_json::from_slice(&bytes)?)
+}
+
 // Only the exact Report release lookup treats a not-yet-created release as absent.
 // The opaque responses include Actions ZIPs and pinned Report indexes.
 // verus-boundary 6da8be167af8694b91e52c81678f710f416bf3592dc09b078f5649610fd6c2f4 Execute read-only API calls, extract response status and retry headers, and read clocks for retry and throttled.

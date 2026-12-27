@@ -97,7 +97,7 @@ pub use mirror::*;
 mod mirror {
     use super::*;
     use crate::{
-        network::{execute, github, Reply, Result, System, Transport},
+        network::{execute, github_object, Reply, Result, System, Transport},
         oci::{self, Build},
         pins,
         reader::{PENDING, RECORD, REPOSITORY},
@@ -116,10 +116,10 @@ mod mirror {
         Draft(Vec<Value>),
     }
 
-    // verus-boundary 62e0d45c693256b77a079c57a98de51351e7162806df2579cbcd3bef82c06382 Read the GraphQL repository and REST release, decoding explicit null, ID and draft fields for lookup and release.
+    // verus-boundary a5b9fe5ee19395137e25fdab165bea4590fa54a3d5a90232d0def21bbaa2ce14 Read the GraphQL repository and REST release, decoding explicit null, ID and draft fields for lookup and release.
     fn resolve(io: &impl Transport, tag: &str) -> Result<Remote> {
         let (owner, name) = REPOSITORY.split_once('/').unwrap();
-        let data = github(
+        let data = github_object(
             io,
             &[
                 "api",
@@ -150,7 +150,14 @@ mod mirror {
             Lookup::Reject => Err("cannot confirm the Truth release repository and id".into()),
             Lookup::Create => Ok(Remote::Absent),
             Lookup::Inspect => {
-                let mut metadata = pins::get(io, &format!("releases/{id}"))?;
+                let mut metadata = github_object(
+                    io,
+                    &[
+                        "api",
+                        "--include",
+                        &format!("repos/{REPOSITORY}/releases/{id}"),
+                    ],
+                )?;
                 match release(
                     id,
                     metadata["id"].as_u64().unwrap_or_default(),
