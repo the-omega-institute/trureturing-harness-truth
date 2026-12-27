@@ -129,14 +129,14 @@ fn download(io: &impl Transport, owner: u64, rows: &[&Value], member: &str) -> R
     document(&raw, member)
 }
 
-// verus-boundary 0df34d48a78b8a46894b8d228bc02b41cb7caeb184b5119f24a80f46616de214 Locate the named Actions artifact and decode only the unique Report source field.
+// verus-boundary f0b757b14932d949ac8bd6d7597d6678cb4f09941a0d125c72bf351239c36e54 Locate the named Actions artifact and decode only the unique Report source field.
 pub fn phase(io: &impl Transport, owner: u64, phase: &str) -> Result<String> {
     let name = format!("report-pin-{phase}-{owner}");
     let path = format!("actions/runs/{owner}/artifacts?name={name}&per_page=100");
     let rows = pages(io, &path, Some("artifacts"))?;
     let found: Vec<_> = rows.iter().filter(|r| r["name"] == name).collect();
     let raw = download(io, owner, &found, "selection.json")?;
-    let fields = crate::canonical::fields(serde_json::from_slice(&raw)?)?;
+    let fields = crate::canonical::checked_fields(&raw)?;
     let source: String =
         serde_json::from_str(fields.get("source").ok_or("missing Report source")?.get())?;
     if !source.is_empty() && !identifier(source.as_bytes(), 40) {

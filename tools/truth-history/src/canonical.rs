@@ -8,12 +8,12 @@ struct Unique;
 impl<'de> Visitor<'de> for Unique {
     type Value = BTreeMap<String, &'de RawValue>;
 
-    // verus-boundary cda85c11effd48b67bcd0bdc91933cc02f2479f23543b74600540440925d5d23 Describe the JSON object expected by Serde.
+    // verus-boundary 02b06fa87845b37572090ee6ec8f215e05705d393e10618c819af926238cf7f9 Describe the JSON object accepted by Serde.
     fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        f.write_str("an Inspector object")
+        f.write_str("a JSON object")
     }
 
-    // verus-boundary cf49368aae5dbb9e3f32c39b8a1d4bb8205d00decf741282fe992a1a07fdfe1c Decode escaped field names before comparing them. Retain raw values for exact integer and Unicode encoding.
+    // verus-boundary 3a5317c1944d0a1a96941f7711e21d5c98c1c81a6706257fdce85a2a750394e9 Decode keys before checking duplicates and preserve each JSON value as its original slice.
     fn visit_map<M: MapAccess<'de>>(
         self,
         mut map: M,
@@ -21,7 +21,7 @@ impl<'de> Visitor<'de> for Unique {
         let mut fields = BTreeMap::new();
         while let Some((key, value)) = map.next_entry()? {
             if fields.insert(key, value).is_some() {
-                return Err(M::Error::custom("duplicate Inspector JSON key"));
+                return Err(M::Error::custom("duplicate JSON key"));
             }
         }
         Ok(fields)
@@ -89,4 +89,28 @@ pub fn write(raw: &RawValue, out: &mut dyn Write) -> Result<()> {
         _ => out.write_all(if text == "-0" { b"0" } else { text.as_bytes() })?,
     }
     Ok(())
+}
+
+// verus-boundary 85c835220e2ae3b42079709b0012e412c8ab802f670feb89780a8095f564b762 Reject positional arrays before passing a JSON object to the derived Serde decoder.
+pub fn object<'a, T: serde::Deserialize<'a>>(raw: &'a RawValue) -> Result<T> {
+    if !raw.get().starts_with('{') {
+        return Err("expected a JSON object".into());
+    }
+    Ok(serde_json::from_str(raw.get())?)
+}
+
+// Validate all levels before a typed map or an ignored field can hide a duplicate.
+// Keep the work list on the heap when reading nested module input projections.
+// verus-boundary 5cd71870235157e3859b364e4cc513200beae038b6a859c49916391b72922e57 Walk raw object and array values using Serde and the duplicate-checking map visitor.
+pub fn checked_fields(data: &[u8]) -> Result<BTreeMap<String, &RawValue>> {
+    let root = fields(serde_json::from_slice(data)?)?;
+    let mut pending: Vec<_> = root.values().copied().collect();
+    while let Some(raw) = pending.pop() {
+        match raw.get().as_bytes()[0] {
+            b'{' => pending.extend(fields(raw)?.into_values()),
+            b'[' => pending.extend(serde_json::from_str::<Vec<&RawValue>>(raw.get())?),
+            _ => {}
+        }
+    }
+    Ok(root)
 }

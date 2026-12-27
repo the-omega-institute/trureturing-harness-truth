@@ -181,7 +181,7 @@ impl<'a, T: Transport> Reports<'a, T> {
         Ok(Self { io, refs, marker })
     }
 
-    // verus-boundary 7e639d6f4eec62a6dca499ec2f0064c14fe23ce8b5a546034116308362b9d4ae Read release metadata and index bytes. Recompute pin and receipt digests for measured, coordinate and publication.
+    // verus-boundary d55562e846a7b97fc992c506f49fe9bcf7166dd40fbab4b12d24b3d3906bc7cc Read release metadata and index bytes. Recompute pin and receipt digests for measured, coordinate and publication.
     pub fn published(&self, source: &str, expected: Option<&str>) -> Result<Option<Row>> {
         let Some(r) = self.refs.get(source) else {
             return Ok(None);
@@ -245,7 +245,7 @@ impl<'a, T: Transport> Reports<'a, T> {
             index["size"].as_u64().unwrap_or(0),
             hash(&data) == digest,
         );
-        let fields = crate::canonical::fields(serde_json::from_slice(&data)?)?;
+        let fields = crate::canonical::checked_fields(&data)?;
         let field = |name: &str| -> Result<String> {
             Ok(serde_json::from_str(
                 fields.get(name).ok_or("missing Report coordinate")?.get(),
@@ -365,9 +365,13 @@ pub fn select(io: &impl Transport, owner: u64) -> Result<Vec<Row>> {
     )
 }
 
-// verus-boundary e32904d65733a1e738f9a86fc31a18cb39f1b218646b2df46723321c3aa55fa5 Deserialize saved rows, feed shape facts to batch and resolve the original digest for every publication.
+// verus-boundary 67523bbde1fff5ba7a6ea0d26b8b85971b566245ce918519f9061af7113579ac Deserialize saved rows, feed shape facts to batch and resolve the original digest for every publication.
 pub fn resume(io: &impl Transport, raw: &[u8]) -> Result<Vec<Row>> {
-    let rows: Vec<Row> = serde_json::from_slice(raw)?;
+    let items: Vec<&serde_json::value::RawValue> = serde_json::from_slice(raw)?;
+    let rows: Vec<Row> = items
+        .into_iter()
+        .map(crate::canonical::object)
+        .collect::<Result<_>>()?;
     let valid: Vec<_> = rows
         .iter()
         .map(|r| identifier(r.source.as_bytes(), 40) && pins::digest(&r.index))

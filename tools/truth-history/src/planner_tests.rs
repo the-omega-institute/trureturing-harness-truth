@@ -71,13 +71,24 @@ impl Api {
     }
 }
 impl Transport for Api {
-    fn read(&self, program: &str, argv: &[&str], _: Duration) -> Result<Reply> {
+    fn read(&self, program: &str, argv: &[&str], timeout: Duration) -> Result<Reply> {
+        assert_eq!(timeout, Duration::from_secs(120));
         assert_eq!(program, "gh");
         let key = argv
             .last()
             .unwrap()
             .strip_prefix(&format!("repos/{REPOSITORY}/"))
             .unwrap();
+        let flags = &argv[..argv.len() - 1];
+        if key.starts_with("actions/artifacts/") {
+            assert_eq!(flags, ["api"]);
+        } else if key.starts_with("releases/assets/") {
+            assert_eq!(flags, ["api", "-H", "Accept: application/octet-stream"]);
+        } else if key.contains("per_page=100") {
+            assert_eq!(flags, ["api", "--paginate", "--slurp"]);
+        } else {
+            assert_eq!(flags, ["api", "--include"]);
+        }
         let body = self
             .0
             .get(key)
@@ -368,4 +379,74 @@ fn history_requires_a_protected_tip_and_the_actual_first_parent_walk() {
         json!({"protected":true,"commit":{"sha":h.tip}}),
     );
     assert_eq!(planner::chain(&api, &h.tip).unwrap(), [h.tip]);
+}
+
+#[test]
+fn positional_rows_cannot_replace_objects_in_the_saved_batch() {
+    let source = "a".repeat(40);
+    let mut api = Api::new(&[&source]);
+    let row = api.release(&source, 1, 1, "label");
+    let positional = serde_json::to_vec(&json!([[source, row.index]])).unwrap();
+    assert!(planner::resume(&api, &positional).is_err());
+    planner::resume(&api, &serde_json::to_vec(&[row]).unwrap()).unwrap();
+}
+
+#[test]
+fn duplicate_nested_fields_fail_even_with_matching_release_metadata() {
+    let s = "a".repeat(40);
+    let mut api = Api::new(&[&s]);
+    let row = api.release(&s, 1, 1, "label");
+    let mut data = api.0["releases/assets/1"].clone();
+    assert_eq!(data.pop(), Some(b'}'));
+    data.extend_from_slice(br#","targets":{"X":{"inputs":[{"a":1,"\u0061":2}]}}}"#);
+    let mut release: Value =
+        serde_json::from_slice(&api.0[&format!("releases/tags/lean-modules-{s}-report")]).unwrap();
+    release["assets"][0]["size"] = json!(data.len());
+    release["assets"][0]["digest"] = json!(pins::hash(&data));
+    api.set(&format!("releases/tags/lean-modules-{s}-report"), release);
+    let saved = serde_json::to_vec(&[Row {
+        source: s.clone(),
+        index: pins::hash(&data),
+    }])
+    .unwrap();
+    api.0.insert("releases/assets/1".into(), data);
+    assert!(planner::resume(&api, &saved).is_err());
+    api.release(&s, 1, 1, "label");
+    planner::resume(&api, &serde_json::to_vec(&[row]).unwrap()).unwrap();
+}
+
+#[test]
+fn missing_optional_release_is_distinct_from_a_denied_or_failed_read() {
+    struct Error(u16);
+    impl Transport for Error {
+        fn read(&self, program: &str, args: &[&str], timeout: Duration) -> Result<Reply> {
+            assert_eq!(program, "gh");
+            assert_eq!(timeout, Duration::from_secs(120));
+            assert_eq!(&args[..2], ["api", "--include"]);
+            Ok(Reply {
+                code: Some(1),
+                stdout: format!("HTTP/2 {} Error\r\n\r\n{{}}", self.0).into_bytes(),
+                stderr: b"request failed".to_vec(),
+            })
+        }
+        fn pause(&self, _: u64) {
+            panic!("unexpected retry")
+        }
+    }
+    let a = "a".repeat(40);
+    for status in [403, 404, 500] {
+        let transport = Error(status);
+        let r = planner::Reports {
+            io: &transport,
+            refs: [(a.clone(), json!({"sha":a,"type":"commit"}))].into(),
+            marker: None,
+        };
+        let found = r.published(&a, None);
+        if status == 404 {
+            assert_eq!(found.unwrap(), None);
+        } else {
+            assert!(found.is_err());
+        }
+        assert!(pins::get(&transport, "branches/dev").is_err());
+    }
 }
