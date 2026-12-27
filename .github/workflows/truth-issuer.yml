@@ -16,7 +16,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Build the production issuer and check both Rust components
+      - name: Build the issuer and history reader and test the production components
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/truth-target
         run: |
@@ -24,3 +24,5 @@ jobs:
           cargo +1.95.0 build --release --locked --manifest-path tools/truth-issuer/Cargo.toml --bin truth-issuer
           cargo +1.95.0 test --release --locked --manifest-path tools/truth-issuer/Cargo.toml
           cargo +1.95.0 test --release --locked --manifest-path tools/truth-build/Cargo.toml
+          cargo +1.95.0 build --release --locked --manifest-path tools/truth-history/Cargo.toml
+          cargo +1.95.0 test --release --locked --manifest-path tools/truth-history/Cargo.toml
