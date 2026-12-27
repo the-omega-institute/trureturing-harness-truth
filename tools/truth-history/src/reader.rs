@@ -1,4 +1,4 @@
-use super::network::{github, Result, System, Transport};
+use super::network::{github_object, Result, System, Transport};
 use super::{
     asset, bounded_len, choose, coordinate, identifier, relation, stable, Action, Fact, Relation,
 };
@@ -70,7 +70,7 @@ struct Page {
     page_info: PageInfo,
 }
 
-// verus-boundary de6cc6590607b0ad598b789ff37dbfcbfa302e3e8ef84c27065d6fe47f5d6a23 Read paged GraphQL JSON and sort publication timestamps before bounded_len.
+// verus-boundary 5dbc681ef3dd49c732423ca1469a2a0c89c0e7a54ff94f9437a8287054c72d7a Read unambiguous GraphQL pages and sort publication timestamps before bounded_len.
 fn list(io: &impl Transport) -> Result<Vec<Row>> {
     let mut rows = Vec::new();
     let mut cursors = std::collections::HashSet::new();
@@ -93,7 +93,7 @@ fn list(io: &impl Transport) -> Result<Vec<Row>> {
         if let Some(c) = &cursor {
             args.extend(["-f", c]);
         }
-        let mut data = github(io, &args)?;
+        let mut data = github_object(io, &args)?;
         let page: Page = serde_json::from_value(data["data"]["repository"]["releases"].take())?;
         for r in page.nodes {
             let valid = r
@@ -220,15 +220,13 @@ fn visit(io: &impl Transport, mut consume: impl FnMut(Release) -> bool) -> Resul
     Ok(())
 }
 
-#[derive(Serialize)]
 pub struct MirrorEntry {
-    #[serde(rename = "tagName")]
     pub(crate) tag: String,
     pub source_commit: String,
     pub(crate) pending: bool,
 }
 
-// verus-boundary 533ce166e998189f480d90a7e8875e1018825bcfc2f33b5a462d1d41d631b0b7 Project verified rows to the mirror JSON fields.
+// verus-boundary 533ce166e998189f480d90a7e8875e1018825bcfc2f33b5a462d1d41d631b0b7 Collect verified mirror coordinates for planning and Latest recovery.
 pub fn history(io: &impl Transport) -> Result<Vec<MirrorEntry>> {
     let mut rows = Vec::new();
     visit(io, |r| {
@@ -247,7 +245,7 @@ pub enum Selection {
     Previous(Release),
     None,
 }
-// verus-boundary a1ac46405a1699939ff1ae7a28bd7892f102aeeb2332e0d66b18230de682fc3e Feed downloaded rows to choose and issue only the comparison it requests.
+// verus-boundary 0740d3c97c1bcbb08948aa0806dfa6d8936683c8de418a2373e29e1606c07bc4 Feed downloaded rows and unambiguous GitHub comparisons to choose.
 pub fn select(io: &impl Transport, source: &str, builder: bool) -> Result<Selection> {
     if !identifier(source.as_bytes(), 40) {
         return Err("invalid pinned Truth source".into());
@@ -275,7 +273,7 @@ pub fn select(io: &impl Transport, source: &str, builder: bool) -> Result<Select
                     "repos/{REPOSITORY}/compare/{}...{source}?per_page=1",
                     rows[i].source_commit
                 );
-                let data = github(io, &["api", "--include", &path])?;
+                let data = github_object(io, &["api", "--include", &path])?;
                 let s = &data["status"];
                 facts[i].relation = relation(s == "ahead", s == "behind", s == "diverged");
             }
@@ -283,14 +281,7 @@ pub fn select(io: &impl Transport, source: &str, builder: bool) -> Result<Select
     }
 }
 
-// verus-boundary cb48c615ff95f089dfdbf0c414ff70d6f13f4f4585d68cf68419c1e2493782a4 Serialize the mirror projection and propagate the last write or flush error.
-pub fn write_history(mut output: impl Write, rows: &[MirrorEntry]) -> Result<()> {
-    serde_json::to_writer(&mut output, rows)?;
-    output.flush()?;
-    Ok(())
-}
-
-// verus-boundary 7129a9dbd82488253cf1c7e6f96847003189cc39b05e24c5ed235e46dabf142b Decode arguments and write the selected file or workflow output.
+// verus-boundary 2006e3655b50938d6efd49bf6cd211034928e7cc6e4e32aa2122016303c69585 Decode arguments and write the selected file or workflow output.
 pub fn run() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
     match args.as_slice() {
@@ -300,7 +291,7 @@ pub fn run() -> Result<()> {
         [cmd, rest @ ..] if cmd == "assemble" => crate::handoff::run(rest)?,
         [cmd, dir] if cmd == "verify" => crate::public::run(dir)?,
         [cmd] if cmd == "generations" => crate::planner::run()?,
-        [cmd] if cmd == "history" => write_history(std::io::stdout().lock(), &history(&System)?)?,
+        [cmd, dir] if cmd == "promote" => crate::latest::run(dir)?,
         [cmd, source, files @ ..] if cmd == "select" && files.len() <= 1 => {
             let result = select(&System, source, !files.is_empty())?;
             if let Some(path) = files.first() {
@@ -319,7 +310,7 @@ pub fn run() -> Result<()> {
             }
         }
         _ => return Err(
-            "expected assemble, reports, generations, history, verify PUBLIC_DIR, oci ASSETS, publish ASSETS or select SOURCE [FILE]"
+            "expected assemble, reports, generations, promote PUBLIC_DIR, verify PUBLIC_DIR, oci ASSETS, publish ASSETS or select SOURCE [FILE]"
                 .into(),
         ),
     }

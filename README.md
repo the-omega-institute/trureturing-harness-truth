@@ -62,3 +62,5 @@ GitHub Actions dependencies receive daily update checks. [Configure Dependabot](
 All components are selected by default. See the [template guide](.chrono-harness/TEMPLATE.md) for installation, local rules and the issue roadmap. Existing projects can use the [Copier template](https://github.com/chrono-harness/chrono-harness-copier). [Component index](https://github.com/chrono-harness/chrono-harness-main)
 
 Template maintainers update affected requirements in feature PRs. Find dependencies and release records by stable ID in the [product specification](spec/catalog.json) and [version policy](https://github.com/chrono-harness/chrono-harness-main/blob/dev/spec/versions.md).
+
+After Scribe admits the pair, run `truth-history promote PUBLIC_DIR` with `MIRROR_TAG`, `SOURCE` and `REFERENCE` from verification. The command rechecks the assets and source on dev. It advances Latest only from an older Truth source or after recovery from another product using verified publication history. A pending release at the same or an older source can finish admission without moving Latest. After an edit only reads may be retried.
