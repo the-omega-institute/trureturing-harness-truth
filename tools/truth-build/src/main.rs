@@ -23,10 +23,10 @@ use Step::*;
 // Every publication is bound to a Report generation and the selected readers.
 // A cold build still has a base path, even when there is no predecessor.
 #[cfg_attr(verus_keep_ghost, verus_spec(step => ensures
-    step == if assembler && inspector && inventory && base { Report } else { Exit(1) }
+    step == if assembler && history && inventory && base { Report } else { Exit(1) }
 ))]
-fn first(assembler: bool, inspector: bool, inventory: bool, base: bool) -> Step {
-    if assembler && inspector && inventory && base {
+fn first(assembler: bool, history: bool, inventory: bool, base: bool) -> Step {
+    if assembler && history && inventory && base {
         Report
     } else {
         Exit(1)

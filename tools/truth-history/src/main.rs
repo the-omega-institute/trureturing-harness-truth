@@ -2,8 +2,17 @@
 #[cfg(verus_keep_ghost)]
 use vstd::prelude::*;
 
+mod assembly;
+#[cfg(test)]
+mod assembly_tests;
+#[cfg(not(verus_keep_ghost))]
+mod canonical;
 #[cfg(not(verus_keep_ghost))]
 mod downloads;
+#[cfg(not(verus_keep_ghost))]
+mod handoff;
+#[cfg(not(verus_keep_ghost))]
+mod inspector;
 #[cfg(not(verus_keep_ghost))]
 mod network;
 #[cfg(not(verus_keep_ghost))]
