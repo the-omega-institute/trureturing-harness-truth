@@ -23,6 +23,8 @@ struct Trial {
     tree: Value,
     proof: Value,
     workflow: String,
+    first_workflow: Option<String>,
+    throttle: bool,
     curl: Vec<i32>,
     fail_signature: bool,
     calls: Mutex<Vec<String>>,
@@ -56,7 +58,8 @@ impl Trial {
                 "org.opencontainers.image.source":format!("https://github.com/{REPOSITORY}/commit/{SOURCE}"),
                 "org.opencontainers.image.revision":SOURCE,"org.theomega.truth-release.release-digest":id},
                 "layers":[{"mediaType":format!("{MEDIA}+tar+gzip"),"annotations":{"org.opencontainers.image.title":format!("{tag}.tar.gz")}}]}),
-            workflow:format!("env:\n  TRUTH_TOOLS_COMMIT: {PRODUCER}\n      ref: ${{{{ env.TRUTH_TOOLS_COMMIT }}}}\n"),
+            workflow:format!("env:\n  TRUTH_TOOLS_COMMIT: {PRODUCER}\njobs:\n  publish:\n    steps:\n      - name: Truth\n        uses: actions/checkout@v7\n        with:\n          repository: the-omega-institute/trureturing-harness-truth\n          ref: ${{{{ env.TRUTH_TOOLS_COMMIT }}}}\n"),
+            first_workflow: None, throttle: false,
             proof:json!([{"verificationResult":{"signature":{"certificate":{"buildSignerDigest":SIGNER}},"statement":{}}}]),
             curl:vec![],fail_signature:false,calls:Mutex::default()
         };
@@ -98,8 +101,10 @@ impl Trial {
 }
 
 impl Transport for Trial {
-    fn pause(&self, _: u64) {
-        panic!("unexpected API retry")
+    fn pause(&self, seconds: u64) {
+        assert!(self.throttle);
+        assert_eq!(seconds, 900);
+        self.calls.lock().unwrap().push("pause".into());
     }
     fn read(&self, program: &str, args: &[&str], _: Duration) -> Result<Reply> {
         let mut calls = self.calls.lock().unwrap();
@@ -185,13 +190,32 @@ impl Transport for Trial {
                 }
                 self.proof.to_string().into_bytes()
             }
-            ("gh", ["api", "-H", "Accept: application/vnd.github.raw+json", path]) => {
+            ("gh", ["api", "--include", "-H", "Accept: application/vnd.github.raw+json", path]) => {
+                if let Some(first) = &self.first_workflow {
+                    if *path == format!("repos/{REPOSITORY}/contents/{WORKFLOW}?ref={TREE}") {
+                        calls.push("first".into());
+                        return Ok(Reply {
+                            code: Some(0),
+                            stdout: first.as_bytes().to_vec(),
+                            stderr: vec![],
+                        });
+                    }
+                }
                 assert_eq!(
                     *path,
                     format!("repos/{REPOSITORY}/contents/{WORKFLOW}?ref={SIGNER}")
                 );
                 calls.push("workflow".into());
-                self.workflow.as_bytes().to_vec()
+                if self.throttle && !calls.iter().any(|c| c == "pause") {
+                    code = 1;
+                    b"HTTP/2 403 Forbidden\r\nRetry-After: 900\r\n\r\n{}".to_vec()
+                } else {
+                    format!(
+                        "HTTP/2 200 OK\r\nContent-Type: application/vnd.github.raw+json\r\n\r\n{}",
+                        self.workflow
+                    )
+                    .into_bytes()
+                }
             }
             _ => panic!("unexpected command {program} {args:?}"),
         };
@@ -201,6 +225,38 @@ impl Transport for Trial {
             stderr: vec![],
         })
     }
+}
+
+#[test]
+fn certified_workflow_honors_the_server_retry_window() {
+    let mut t = Trial::new();
+    t.throttle = true;
+    assert!(t
+        .check(true)
+        .ends_with(&["workflow".into(), "pause".into(), "workflow".into()]));
+}
+
+#[test]
+fn malformed_first_producer_cannot_be_rescued_by_a_second_signature() {
+    let mut t = Trial::new();
+    let mut first = t.proof[0].clone();
+    first["verificationResult"]["signature"]["certificate"]["buildSignerDigest"] = json!(TREE);
+    t.proof.as_array_mut().unwrap().insert(0, first);
+    for workflow in [
+        t.workflow.replace(PRODUCER, "dynamic"),
+        t.workflow.replace("ref:", "other:"),
+        t.workflow.replace("env:", "other:"),
+        t.workflow.replace("trureturing-harness-truth", "another"),
+        format!("{}        TRUTH_TOOLS_COMMIT: {TREE}\n", t.workflow),
+        t.workflow.repeat(2),
+    ] {
+        t.first_workflow = Some(workflow);
+        assert_eq!(t.check(false).last().unwrap(), "first");
+    }
+    t.first_workflow = Some(t.workflow.replace(PRODUCER, SIGNER));
+    assert!(t
+        .check(true)
+        .ends_with(&["first".into(), "workflow".into()]));
 }
 
 #[test]

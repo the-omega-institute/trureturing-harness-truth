@@ -22,7 +22,7 @@ After build admission the protected host calls `truth-history oci ASSETS` with `
 
 After signing, pass the immutable reference in `REFERENCE` and the same build inputs to `truth-history publish ASSETS`. It resolves the release with draft visibility. It checks both assets before replacing unfinished uploads and leaves published releases untouched. A failed write stops the command. A later attempt reads the current draft again. Public admission and Latest follow separately.
 
-`truth-history verify` reads the published pair into a fresh `$RUNNER_TEMP/truth-public-mirror` directory. Set `PINNED_SOURCE` to the selected generation. Set `MIRROR_TAG` to the recovered tag or leave it empty to use the newly issued record. The command checks the source tree, immutable OCI layer, workflow attestation, certified producer and embedded record before writing the coordinates to `GITHUB_OUTPUT` for admission.
+`truth-history verify PUBLIC_DIR` creates the directory and downloads the published pair. Both jobs use `$RUNNER_TEMP/truth-public-mirror`. Set `PINNED_SOURCE` to the selected generation. Set `MIRROR_TAG` to the recovered tag or leave it empty to use the newly issued record. The command checks the source tree, immutable OCI layer, workflow attestation, certified producer and embedded record before writing the coordinates to `GITHUB_OUTPUT` for admission.
 
 Run the issuer tests with `cargo +1.95.0 test --locked --manifest-path tools/truth-issuer/Cargo.toml` and a private `CARGO_TARGET_DIR`. Verus checks the production admission decisions. File, process, compression, hash and serialization operations are trusted boundaries.
 

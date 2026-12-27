@@ -35,11 +35,32 @@ pub fn pinned(source: bool, commit: bool, tree: bool) -> bool {
     source && commit && tree
 }
 
-#[cfg_attr(verus_keep_ghost, verus_spec(ok => ensures
-    ok == (count == 1 && literal && checkout && matches)
+#[derive(Debug, PartialEq, Eq)]
+pub enum Producer {
+    Reject,
+    Other,
+    Match,
+}
+
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures
+    (r == Producer::Reject) == !(count == 1 && literal && checkouts > 0 && bound),
+    (r == Producer::Other) == (count == 1 && literal && checkouts > 0 && bound && !matches),
+    (r == Producer::Match) == (count == 1 && literal && checkouts > 0 && bound && matches),
 ))]
-pub fn certified(count: usize, literal: bool, checkout: bool, matches: bool) -> bool {
-    count == 1 && literal && checkout && matches
+pub fn certified(
+    count: usize,
+    literal: bool,
+    checkouts: usize,
+    bound: bool,
+    matches: bool,
+) -> Producer {
+    if count != 1 || !literal || checkouts == 0 || !bound {
+        Producer::Reject
+    } else if matches {
+        Producer::Match
+    } else {
+        Producer::Other
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -203,13 +224,14 @@ mod mirror {
         Ok(())
     }
 
-    // verus-boundary 372bb1f282d7d3a819c57665ec6c343992535e04baf799b61869438a8535d03a Read the certified workflow text, extract literal assignments and checkout references for certified.
-    fn literal_producer(io: &impl Transport, revision: &str, producer: &str) -> Result<bool> {
+    // verus-boundary 6172cca69b1e606e6c07edaed1ab4afce51bbce4fe1d2c338bc5a5663d010986 Read the certified workflow text, extract literal assignments and checkout references for certified.
+    fn literal_producer(io: &impl Transport, revision: &str, producer: &str) -> Result<Producer> {
         let path = format!("repos/{REPOSITORY}/contents/{WORKFLOW}?ref={revision}");
         let raw = request(
             io,
             &[
                 "api",
+                "--include",
                 "-H",
                 "Accept: application/vnd.github.raw+json",
                 &path,
@@ -218,23 +240,46 @@ mod mirror {
         )?
         .ok_or("missing certified workflow")?;
         let workflow = std::str::from_utf8(&raw)?;
-        let mut pins = workflow
-            .lines()
-            .filter_map(|l| l.strip_prefix("  TRUTH_TOOLS_COMMIT:"));
-        let first = pins.next();
-        let pin = first.and_then(|s| s.strip_prefix(' ')).unwrap_or_default();
-        let checkout = workflow
-            .lines()
-            .any(|l| l.trim() == "ref: ${{ env.TRUTH_TOOLS_COMMIT }}");
+        // Recognize the literal env and checkout layout used by the signing workflow.
+        // A nested assignment would shadow the authenticated top-level pin.
+        let lines: Vec<_> = workflow.lines().collect();
+        let count = lines
+            .iter()
+            .filter(|l| l.trim_start().starts_with("TRUTH_TOOLS_COMMIT:"))
+            .count();
+        let pin = lines
+            .windows(2)
+            .find_map(|pair| {
+                if pair[0] == "env:" {
+                    pair[1].strip_prefix("  TRUTH_TOOLS_COMMIT: ")
+                } else {
+                    None
+                }
+            })
+            .unwrap_or_default();
+        let mut checkouts = 0;
+        let mut bound = true;
+        for (i, line) in lines.iter().enumerate() {
+            if line.trim() == "repository: the-omega-institute/trureturing-harness-truth" {
+                checkouts += 1;
+                bound &= i >= 2
+                    && lines[i - 2].trim().starts_with("uses: actions/checkout@")
+                    && lines[i - 1].trim() == "with:"
+                    && lines
+                        .get(i + 1)
+                        .is_some_and(|l| l.trim() == "ref: ${{ env.TRUTH_TOOLS_COMMIT }}");
+            }
+        }
         Ok(certified(
-            usize::from(first.is_some()) + pins.count(),
+            count,
             identifier(pin.as_bytes(), 40),
-            checkout,
+            checkouts,
+            bound,
             pin == producer,
         ))
     }
 
-    // verus-boundary 7a5f75c0c6dbd01d7de96872c3ad4f668e5a7637410754fa0ca5c07fda593fac Invoke gh attestation verify for the protected dev workflow, decode subjects and read the certificate revision for literal_producer.
+    // verus-boundary 812586531f162649947872a4722cea7dd6d6556c215b590bfc2e20ade277a57b Invoke gh attestation verify for the protected dev workflow, decode subjects and read the certificate revision for literal_producer.
     fn signature(io: &impl Transport, reference: &str, digest: &str, producer: &str) -> Result<()> {
         let reply = io.read(
             "gh",
@@ -270,8 +315,13 @@ mod mirror {
             match signer(matches, identifier(revision.as_bytes(), 40)) {
                 Signer::Unrelated => continue,
                 Signer::Reject => return Err("invalid signing revision".into()),
-                Signer::Inspect if literal_producer(io, revision, producer)? => return Ok(()),
-                Signer::Inspect => continue,
+                Signer::Inspect => match literal_producer(io, revision, producer)? {
+                    Producer::Reject => {
+                        return Err("unrecognized certified producer selection".into())
+                    }
+                    Producer::Other => continue,
+                    Producer::Match => return Ok(()),
+                },
             }
         }
         Err("no matching Truth subject and certified producer".into())
@@ -452,12 +502,13 @@ mod mirror {
         Ok(output.flush()?)
     }
 
-    // verus-boundary e553385b03f448fefb467affcd62faf639cb3b3f87d04a8e1cd158ae3b96f8fb Read the selected or freshly issued tag and create the private public asset directory and workflow output handle.
-    pub fn run() -> Result<()> {
-        let root =
-            std::path::PathBuf::from(env::var_os("RUNNER_TEMP").ok_or("missing runner directory")?);
+    // verus-boundary bedc9da3719ea72e824c200c026bb0d7ee1eda41b7b4516281d2eded96ea4aa3 Read the selected or freshly issued tag and create the private public asset directory and workflow output handle.
+    pub fn run(directory: &str) -> Result<()> {
         let mut tag = env::var("MIRROR_TAG")?;
         if tag.is_empty() {
+            let root = std::path::PathBuf::from(
+                env::var_os("RUNNER_TEMP").ok_or("missing runner directory")?,
+            );
             let bytes = fs::read(root.join("truth-assets").join(RECORD))?;
             let data = oci::document(&bytes)?;
             let id = data["release_digest"]
@@ -466,11 +517,11 @@ mod mirror {
                 .ok_or("missing issued digest")?;
             tag = format!("truth-release-{}", &id[7..]);
         }
-        let dir = root.join("truth-public-mirror");
-        fs::create_dir(&dir)?;
+        let dir = Path::new(directory);
+        fs::create_dir(dir)?;
         let out = fs::OpenOptions::new()
             .append(true)
             .open(env::var("GITHUB_OUTPUT")?)?;
-        verify(&System, &tag, &env::var("PINNED_SOURCE")?, &dir, out)
+        verify(&System, &tag, &env::var("PINNED_SOURCE")?, dir, out)
     }
 }
