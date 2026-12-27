@@ -83,30 +83,44 @@ bind_template_branches() {
 if [ "$#" -eq 1 ] && [ "$1" = --installed ]; then
     bind_template_branches || exit $?
 fi
-if [ "${GITHUB_ACTIONS:-}" != true ] || [ "$#" -ne 0 ]; then
-    exec /bin/sh "$launcher" ci-bootstrap "$0" "$@"
-fi
+case "${GITHUB_ACTIONS:-}:$#:${1:-}" in
+    true:0:|true:1:--install) ;;
+    *) exec /bin/sh "$launcher" ci-bootstrap "$0" "$@" ;;
+esac
 
 # Resolve the same selection as local setup before binding registered tools.
 github_path=${GITHUB_PATH:?missing Actions path file}
 bootstrap_paths=$(mktemp "${RUNNER_TEMP:?missing Actions temporary directory}/template-bootstrap-paths.XXXXXXXX") || exit $?
 trap 'rm -f -- "$bootstrap_paths"' EXIT
-installer=.chrono-harness/install-tools.sh
-if command -v mise >/dev/null; then
-    mise trust || exit $?
-    /bin/sh "$installer" || exit $?
-else
-    GITHUB_PATH=$bootstrap_paths /bin/sh "$launcher" chrono-host-bootstrap ci-hosted-delegate-v1 "$installer" || exit $?
-    # Retain only the verified mise directory. The template publishes the registered bin path.
-    IFS= read -r mise_directory < "$bootstrap_paths" || exit $?
-    PATH=$mise_directory:$PATH
-    export PATH
-    printf '%s\n' "$mise_directory" > "$bootstrap_paths" || exit $?
-fi
-GITHUB_PATH=$bootstrap_paths /bin/sh "$launcher" ci-bootstrap "$0" || exit $?
+install_tools() {
+    installer=.chrono-harness/install-tools.sh
+    if command -v mise >/dev/null; then
+        mise trust || exit $?
+        /bin/sh "$installer" || exit $?
+    else
+        GITHUB_PATH=$bootstrap_paths /bin/sh "$launcher" chrono-host-bootstrap ci-hosted-delegate-v1 "$installer" || exit $?
+        # Only pass on the verified mise directory. Binding supplies the registered bin path.
+        IFS= read -r mise_directory < "$bootstrap_paths" || exit $?
+        PATH=$mise_directory:$PATH
+        export PATH
+        printf '%s\n' "$mise_directory" > "$bootstrap_paths" || exit $?
+    fi
+}
 
+if [ "${1:-}" = --install ]; then
+    install_tools
+    cat "$bootstrap_paths" >> "$github_path"
+    exit $?
+fi
+
+# Dispatch can run against a different candidate. It keeps the original single step.
+unset GH_TOKEN
+case ${GITHUB_EVENT_NAME:-} in
+    push|pull_request) ;;
+    *) install_tools ;;
+esac
+GITHUB_PATH=$bootstrap_paths /bin/sh "$launcher" ci-bootstrap "$0" || exit $?
 if [ -x .chrono-harness/bin/verus ]; then
     mise install rust || exit $?
 fi
-
 cat "$bootstrap_paths" >> "$github_path"

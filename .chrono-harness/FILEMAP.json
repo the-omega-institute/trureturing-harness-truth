@@ -79,7 +79,16 @@
       "owner": "host",
       "surface": "product",
       "cost": "unmeasured",
-      "edges": []
+      "edges": [
+        {
+          "kind": "runtime-input",
+          "to": "file:.chrono-harness/ci/install/action.yml"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/file-checks.yml"
+        }
+      ]
     },
     {
       "path": ".chrono-harness/ci/check.json",
@@ -107,6 +116,18 @@
         "role": "data",
         "roots": []
       }
+    },
+    {
+      "path": ".chrono-harness/ci/install/action.yml",
+      "owner": "host",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/file-checks.yml"
+        }
+      ]
     },
     {
       "path": ".chrono-harness/config-linux-x86_64.json",
