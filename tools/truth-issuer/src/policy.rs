@@ -145,9 +145,9 @@ pub fn hexadecimal(data: &[u8], len: usize) -> bool {
         decreases data.len()-i,
     ))]
     while i < data.len() {
-        let c = data[i];
-        if !(48 <= c && c <= 57 || 97 <= c && c <= 102) {
-            return false;
+        match data[i] {
+            b'0'..=b'9' | b'a'..=b'f' => {}
+            _ => return false,
         }
         i += 1;
     }
@@ -158,6 +158,58 @@ pub fn hexadecimal(data: &[u8], len: usize) -> bool {
 ))]
 pub fn refutation(layout: bool, refutes: bool, claim: bool, result: bool) -> bool {
     layout && refutes && claim && result
+}
+
+// The directory must consist of exactly the eight regular files read by Pages.
+#[cfg_attr(verus_keep_ghost, verus_spec(ok => ensures
+    ok == (count == 8 && members.len() == 8 &&
+        forall|i:int| 0 <= i < members.len() ==> #[trigger] members@[i])
+))]
+pub fn bundle_inventory(count: usize, members: &[bool]) -> bool {
+    if count != 8 || members.len() != 8 {
+        return false;
+    }
+    let mut i = 0;
+    #[cfg_attr(verus_keep_ghost, verus_spec(
+        invariant i <= members.len(),
+            forall|j:int| 0 <= j < i ==> #[trigger] members@[j],
+        decreases members.len() - i,
+    ))]
+    while i < members.len() {
+        if !members[i] {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+#[cfg_attr(verus_keep_ghost, verus_spec(ok => ensures
+    ok == (remaining == 0 && eof)
+))]
+pub fn packaged(remaining: u64, eof: bool) -> bool {
+    remaining == 0 && eof
+}
+
+#[cfg_attr(verus_keep_ghost, verus_spec(ok => ensures
+    ok == (stored && measured && record)
+))]
+pub fn archive_identity(stored: bool, measured: bool, record: bool) -> bool {
+    stored && measured && record
+}
+
+#[cfg_attr(verus_keep_ghost, verus_spec(ok => ensures
+    ok == (schema && source && tree && producer && digest && artifacts)
+))]
+pub fn manifest(
+    schema: bool,
+    source: bool,
+    tree: bool,
+    producer: bool,
+    digest: bool,
+    artifacts: bool,
+) -> bool {
+    schema && source && tree && producer && digest && artifacts
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -171,6 +223,7 @@ pub enum Stage {
     Index,
     Snapshot,
     Bundle,
+    Package,
     Complete,
     Rejected,
 }
@@ -179,10 +232,12 @@ pub enum Stage {
     next == (if !ok {Stage::Rejected} else {match stage {
       Stage::Source=>Stage::Report,Stage::Report=>Stage::Topology,Stage::Topology=>Stage::Documents,
       Stage::Documents=>Stage::Export,Stage::Export=>Stage::Graph,Stage::Graph=>Stage::Index,
-      Stage::Index=>Stage::Snapshot,Stage::Snapshot=>Stage::Bundle,Stage::Bundle=>Stage::Complete,
+      Stage::Index=>Stage::Snapshot,Stage::Snapshot=>Stage::Bundle,Stage::Bundle=>Stage::Package,
+      Stage::Package=>Stage::Complete,
       Stage::Complete=>Stage::Complete,Stage::Rejected=>Stage::Rejected
     }}),
-    next == Stage::Complete ==> ok && (stage == Stage::Bundle || stage == Stage::Complete),
+    next == Stage::Complete ==> ok && (stage == Stage::Package || stage == Stage::Complete),
+    next == Stage::Package ==> ok && stage==Stage::Bundle,
     next == Stage::Bundle ==> ok && stage==Stage::Snapshot
 ))]
 pub fn after(stage: Stage, ok: bool) -> Stage {
@@ -199,7 +254,8 @@ pub fn after(stage: Stage, ok: bool) -> Stage {
         Graph => Index,
         Index => Snapshot,
         Snapshot => Bundle,
-        Bundle | Complete => Complete,
+        Bundle => Package,
+        Package | Complete => Complete,
         Rejected => Rejected,
     }
 }
@@ -219,5 +275,6 @@ pub fn ready(current: Stage, requested: Stage) -> bool {
             | (Index, Index)
             | (Snapshot, Snapshot)
             | (Bundle, Bundle)
+            | (Package, Package)
     )
 }

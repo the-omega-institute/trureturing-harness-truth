@@ -2,6 +2,8 @@
 mod documents;
 mod index;
 mod issuer;
+#[cfg(not(verus_keep_ghost))]
+mod package;
 mod policy;
 mod protocol;
 mod report;
@@ -24,6 +26,15 @@ mod adapters {
     pub(super) use std::process::{Command, Stdio};
 
     pub(super) type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+    pub(super) struct Measured<R>(pub R, pub Sha256);
+    impl<R: Read> Read for Measured<R> {
+        // verus-boundary 6ac110d69baa9fe2378bc3ba14874f00228e854a029cbe34a36176eefcf052b8 Feed only bytes returned by the reader to SHA-256.
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            let n = self.0.read(buf)?;
+            self.1.update(&buf[..n]);
+            Ok(n)
+        }
+    }
     // verus-boundary cfd2cfb912b347c228415d835e6c4c77476fa9de61be99fd08f81400751371f3 Map an unsuccessful protocol observation to a Rust error.
     pub(super) fn ensure(ok: bool, message: &str) -> Result<()> {
         if !ok {
@@ -39,11 +50,13 @@ mod adapters {
     pub(super) fn digest(bytes: &[u8]) -> String {
         format!("sha256:{}", hex(bytes))
     }
-    // verus-boundary 05086315c3ebc189847cc2e164b683efe6ab5c88560af131debf03f74456788b Decode OS arguments and the selected executable paths.
+    // verus-boundary 21bf74728e36b74b14a0ed31bfe54d163ccf25cf4893b194487b17d1c885ab81 Decode OS arguments and the selected executable paths.
     pub(super) fn run() -> Result<()> {
         let args: Vec<_> = std::env::args_os().skip(1).collect();
-        let [tmp, producer] = args.as_slice() else {
-            return Err("expected temporary directory and producer commit".into());
+        let [tmp, producer, assets] = args.as_slice() else {
+            return Err(
+                "expected temporary directory, producer commit and assets directory".into(),
+            );
         };
         let writer = PathBuf::from(
             std::env::var_os("TRUTH_RELEASE_NATIVE_EXPORTER").ok_or("missing exporter")?,
@@ -57,6 +70,7 @@ mod adapters {
             producer.to_str().ok_or("invalid producer")?,
             &writer,
             &reader,
+            Path::new(assets),
         )
     }
 }

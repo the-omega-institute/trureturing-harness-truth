@@ -1,5 +1,159 @@
 use super::*;
 
+const PAYLOADS: [&str; 5] = [
+    "blueprint-index.v1.json",
+    "raw-lean-report.json",
+    "source-snapshot.v1.json",
+    "truth-export.v1.json",
+    "truth-graph.v1.json",
+];
+const MANIFEST: &str = "release-manifest.v1.json";
+const RECORD: &str = "truth-release-publication.v1.json";
+
+fn release(dir: &Path) -> (String, Vec<u8>) {
+    fs::create_dir(dir).unwrap();
+    let mut sums = String::new();
+    let mut artifacts = json!({});
+    for (name, role) in PAYLOADS.into_iter().zip([
+        "blueprint_index",
+        "raw_lean_report",
+        "source_snapshot",
+        "truth_export",
+        "truth_graph",
+    ]) {
+        let data = name.repeat(1024);
+        artifacts[role] = json!({"file":name,"sha256":digest(data.as_bytes())});
+        fs::write(dir.join(name), &data).unwrap();
+        sums.push_str(&format!("{}  {name}\n", hex(data.as_bytes())));
+    }
+    let id = digest(sums.as_bytes());
+    let record = serde_json::to_vec(
+        &json!({"release_digest":id,"source_commit":"a","source_tree":"b","producer_commit":"c"}),
+    )
+    .unwrap();
+    fs::write(dir.join("SHA256SUMS"), sums).unwrap();
+    let manifest = json!({"schema":"truth-release-scheduled","artifacts":artifacts,"sha256sums_digest":id,
+        "source":{"source_commit":"a","source_tree":"b"},"producer":{"package_commit":"c"}});
+    fs::write(dir.join(MANIFEST), serde_json::to_vec(&manifest).unwrap()).unwrap();
+    fs::write(dir.join(RECORD), &record).unwrap();
+    (id, record)
+}
+
+#[test]
+fn publish_exactly_two_assets_and_repeat_the_same_bytes() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("bundle");
+    let (id, record) = release(&dir);
+    let name = format!("truth-release-{}.tar.gz", &id[7..]);
+    let mut copies = Vec::new();
+    for attempt in ["first", "retry"] {
+        let out = root.path().join(attempt);
+        package::publish(&dir, &out, &id, &record).unwrap();
+        assert_eq!(fs::read_dir(&out).unwrap().count(), 2);
+        assert_eq!(fs::read(out.join(RECORD)).unwrap(), record);
+        copies.push(fs::read(out.join(&name)).unwrap());
+        assert!(package::publish(&dir, &out, &id, &record).is_err());
+        assert_eq!(fs::read(out.join(&name)).unwrap(), copies[0]);
+    }
+    assert_eq!(copies[0], copies[1]);
+    let mut ar = tar::Archive::new(flate2::read::GzDecoder::new(copies[0].as_slice()));
+    let mut names = vec![];
+    for item in ar.entries().unwrap() {
+        let mut member = item.unwrap();
+        let header = member.header();
+        assert!(header.entry_type().is_file());
+        assert_eq!(header.mtime().unwrap(), 0);
+        let path = member.path().unwrap().into_owned();
+        let mut data = Vec::new();
+        member.read_to_end(&mut data).unwrap();
+        assert_eq!(data, fs::read(dir.join(&path)).unwrap());
+        names.push(path);
+    }
+    let mut expected = PAYLOADS.map(PathBuf::from).to_vec();
+    expected.extend(["SHA256SUMS", MANIFEST, RECORD].map(PathBuf::from));
+    expected.sort();
+    assert_eq!(names, expected);
+}
+
+#[test]
+fn missing_extra_nonregular_and_changed_members_leave_no_handoff() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("bundle");
+    let out = root.path().join("assets");
+    let (id, record) = release(&dir);
+    let reject = || {
+        assert!(package::publish(&dir, &out, &id, &record).is_err());
+        assert!(!out.exists());
+        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
+    };
+    for name in PAYLOADS.into_iter().chain([RECORD, MANIFEST, "SHA256SUMS"]) {
+        let path = dir.join(name);
+        let previous = fs::read(&path).unwrap();
+        fs::remove_file(&path).unwrap();
+        reject();
+        std::os::unix::fs::symlink(dir.join(MANIFEST), &path).unwrap();
+        reject();
+        fs::remove_file(&path).unwrap();
+        fs::write(&path, b"altered").unwrap();
+        reject();
+        fs::write(path, previous).unwrap();
+    }
+    let extra = dir.join("unexpected");
+    let manifest = dir.join(MANIFEST);
+    let valid = fs::read(&manifest).unwrap();
+    for pointer in [
+        "/schema",
+        "/sha256sums_digest",
+        "/source/source_commit",
+        "/source/source_tree",
+        "/producer/package_commit",
+        "/artifacts/raw_lean_report/sha256",
+    ] {
+        let mut v: Value = serde_json::from_slice(&valid).unwrap();
+        *v.pointer_mut(pointer).unwrap() = json!("other");
+        fs::write(&manifest, serde_json::to_vec(&v).unwrap()).unwrap();
+        reject();
+    }
+    fs::write(manifest, valid).unwrap();
+    fs::write(&extra, b"unexpected").unwrap();
+    reject();
+    fs::remove_file(extra).unwrap();
+    assert!(package::publish(&dir, &out, "sha256:../wrong", &record).is_err());
+    package::publish(&dir, &out, &id, &record).unwrap();
+}
+
+#[test]
+fn changed_stream_length_and_output_errors_are_fatal() {
+    for size in [2, 4] {
+        assert!(package::append(
+            &mut tar::Builder::new(Vec::new()),
+            "item",
+            size,
+            &b"abc"[..]
+        )
+        .is_err());
+    }
+    struct Sink {
+        left: usize,
+    }
+    impl Write for Sink {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            let written = bytes.len().min(self.left);
+            self.left -= written;
+            Ok(written)
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Err(std::io::Error::other("flush failed"))
+        }
+    }
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("bundle");
+    let (id, record) = release(&dir);
+    for left in [0, 27, usize::MAX] {
+        assert!(package::archive(&dir, &id[7..], &record, Sink { left }).is_err());
+    }
+}
+
 #[test]
 fn report_claim_requires_all_observations() {
     for m in 0..16 {
@@ -118,7 +272,7 @@ fn first_segment_may_have_a_wildcard() {
 fn child_failure_stops_issuance_and_new_attempt_recovers() {
     use policy::Stage::*;
     let steps = [
-        Source, Report, Topology, Documents, Export, Graph, Index, Snapshot, Bundle,
+        Source, Report, Topology, Documents, Export, Graph, Index, Snapshot, Bundle, Package,
     ];
     for failure in 0..=steps.len() {
         let mut sequence = issuer::Sequence(Source);

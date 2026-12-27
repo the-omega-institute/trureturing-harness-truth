@@ -1,14 +1,11 @@
-"""Package a truth release and publish it under its content address."""
+"""Publish the issued Truth archive under its content address."""
 
 import argparse
-import gzip
 import json
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
-import tarfile
 
 
 PUBLICATION = "truth-release-publication.v1.json"
@@ -23,20 +20,6 @@ def release_files(directory):
     if not re.fullmatch(r"sha256:[0-9a-f]{64}", digest):
         raise ValueError("Invalid truth release digest")
     return digest, record["source_commit"], f"truth-release-{digest[7:]}.tar.gz"
-
-
-def prepare(bundle, assets):
-    _, _, archive = release_files(bundle)
-    # Stable tar headers allow the same release to resume an interrupted upload.
-    with (assets / archive).open("wb") as raw, gzip.GzipFile(
-        filename="", mode="wb", fileobj=raw, mtime=0, compresslevel=6
-    ) as compressed, tarfile.open(mode="w|", fileobj=compressed) as contents:
-        for path in sorted(bundle.iterdir()):
-            info = tarfile.TarInfo("./" + path.name)
-            info.size = path.stat().st_size
-            with path.open("rb") as source:
-                contents.addfile(info, source)
-    shutil.copyfile(bundle / PUBLICATION, assets / PUBLICATION)
 
 
 def lookup(args, missing):
@@ -67,16 +50,9 @@ def oci(assets):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    commands = parser.add_subparsers(dest="command", required=True)
-    pack = commands.add_parser("prepare")
-    pack.add_argument("bundle", type=Path)
-    for command in (pack, commands.add_parser("oci")):
-        command.add_argument("assets", type=Path)
-    args = parser.parse_args()
-    if args.command == "prepare":
-        prepare(args.bundle, args.assets)
-    elif args.command == "oci":
-        oci(args.assets)
+    parser.add_argument("command", choices=["oci"])
+    parser.add_argument("assets", type=Path)
+    oci(parser.parse_args().assets)
 
 
 if __name__ == "__main__":

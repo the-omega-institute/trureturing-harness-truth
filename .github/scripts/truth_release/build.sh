@@ -13,4 +13,4 @@ cargo +1.95.0 build --release --locked --manifest-path "$tool_root/tools/truth-i
 issuer="$temp/target/release/truth-issuer"
 
 rustup run 1.95.0 rustc --edition=2021 "$tool_root/tools/truth-build/src/main.rs" -o "$temp/truth-build"
-"$temp/truth-build" "$scripts" "$temp" "$assets" "$issuer" "$producer"
+"$temp/truth-build" "$temp" "$assets" "$issuer" "$producer"

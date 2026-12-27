@@ -125,7 +125,7 @@ mod codec {
         Ok(bytes)
     }
 
-    // verus-boundary ba684022acc6c5c6f65eb741060cf97515fadcdb99a5f20f4d74da656ae170eb Frame the five payload streams for the writer and read the publication record.
+    // verus-boundary 38b9a3e78f7fe573373dfeebea782ca6fd28fdcedd339003bb37cad34448ebf4 Frame the five payload streams for the writer and read the publication record.
     fn issue(
         tmp: &Path,
         s: &Source,
@@ -133,7 +133,7 @@ mod codec {
         producer: &str,
         payloads: [&[u8]; 4],
         report: &mut File,
-    ) -> Result<String> {
+    ) -> Result<(String, Vec<u8>)> {
         let bundle = tmp.join("bundle");
         report.rewind()?;
         let mut lengths: Vec<_> = payloads.iter().map(|v| v.len() as u64).collect();
@@ -153,8 +153,8 @@ mod codec {
                 Ok(())
             },
         )?;
-        let result: Value =
-            serde_json::from_slice(&fs::read(bundle.join("truth-release-publication.v1.json"))?)?;
+        let record = fs::read(bundle.join(package::RECORD))?;
+        let result: Value = serde_json::from_slice(&record)?;
         let digest = digest(&fs::read(bundle.join("SHA256SUMS"))?);
         ensure(
             result["schema"] == "truth-release-publication.v1"
@@ -167,11 +167,17 @@ mod codec {
                 ),
             "publication record does not match inputs",
         )?;
-        Ok(digest)
+        Ok((digest, record))
     }
 
-    // verus-boundary 57a7f8355bc1cee18330f120d83f5420243af11e3bfbabac49940fd4db858e11 Run the selected subprocesses with private paths and bind their returned payloads.
-    pub fn run(tmp: &Path, producer: &str, writer: &Path, reader: &Path) -> Result<()> {
+    // verus-boundary f663e11a042f8167eb1999e4c6fc8fe0eac1667f7a09e6cf12d520c7b801d648 Run the selected subprocesses with private paths and bind their returned payloads.
+    pub fn run(
+        tmp: &Path,
+        producer: &str,
+        writer: &Path,
+        reader: &Path,
+        assets: &Path,
+    ) -> Result<()> {
         ensure(
             source::id(producer, 40) && writer.is_absolute() && reader.is_absolute(),
             "invalid producer or writer selection",
@@ -239,7 +245,7 @@ mod codec {
             )?;
             Ok(snapshot)
         })?;
-        let release = seq.perform(Stage::Bundle, || {
+        let (release, record) = seq.perform(Stage::Bundle, || {
             issue(
                 tmp,
                 &source,
@@ -249,8 +255,11 @@ mod codec {
                 &mut raw,
             )
         })?;
+        seq.perform(Stage::Package, || {
+            package::publish(&tmp.join("bundle"), assets, &release, &record)
+        })?;
         ensure(seq.0 == Stage::Complete, "incomplete publication")?;
-        println!("TRUTH_RELEASE release_digest={release} source_commit={} unresolved_references={missed} out={}",source.commit,tmp.join("bundle").display());
+        println!("TRUTH_RELEASE release_digest={release} source_commit={} unresolved_references={missed} out={}",source.commit,assets.display());
         Ok(())
     }
 }
