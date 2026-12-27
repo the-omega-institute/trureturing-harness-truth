@@ -847,18 +847,6 @@
       ]
     },
     {
-      "path": ".github/scripts/truth_release/publish.py",
-      "owner": "host",
-      "surface": "product",
-      "cost": "unmeasured",
-      "edges": [
-        {
-          "kind": "test-execution",
-          "to": "test:rust-proof-policy-tests"
-        }
-      ]
-    },
-    {
       "path": ".gitignore",
       "owner": "host",
       "surface": "membership",
@@ -1230,6 +1218,43 @@
           }
         ]
       }
+    },
+    {
+      "path": "tools/truth-history/src/oci.rs",
+      "owner": "host-registrations",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "test-execution",
+          "to": "test:rust-proof-policy-tests"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
+        }
+      ],
+      "verification": {
+        "role": "program",
+        "roots": [
+          {
+            "path": "tools/truth-history/src/main.rs",
+            "operation": "verify.truth-history"
+          }
+        ]
+      }
+    },
+    {
+      "path": "tools/truth-history/src/oci_tests.rs",
+      "owner": "host",
+      "surface": "test",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
+        }
+      ]
     },
     {
       "path": "tools/truth-history/src/planner.rs",

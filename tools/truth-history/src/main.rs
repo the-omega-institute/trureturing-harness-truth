@@ -16,6 +16,9 @@ mod handoff;
 mod inspector;
 #[cfg(not(verus_keep_ghost))]
 mod network;
+mod oci;
+#[cfg(test)]
+mod oci_tests;
 #[cfg(not(verus_keep_ghost))]
 mod pins;
 #[cfg(not(verus_keep_ghost))]

@@ -26,41 +26,45 @@ fn capture(mut pipe: impl Read) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-impl Transport for System {
-    // verus-boundary 421615ed1b1feb5a9848a840da0c372ed9ca4746073a679fb306fb1b32e24c99 Run gh or curl and collect both streams, timeout and exit status.
-    fn read(&self, program: &str, argv: &[&str], timeout: Duration) -> Result<Reply> {
-        let mut child = Command::new(program)
-            .args(argv)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()?;
-        let start = Instant::now();
-        let stdout = child.stdout.take().unwrap();
-        let stderr = child.stderr.take().unwrap();
-        thread::scope(|scope| {
-            let out = scope.spawn(move || capture(stdout));
-            let err = scope.spawn(move || capture(stderr));
-            let status = loop {
-                match child.try_wait() {
-                    Ok(Some(s)) => break s,
-                    Ok(None) if start.elapsed() < timeout => {
-                        thread::sleep(Duration::from_millis(25))
-                    }
-                    result => {
-                        let _ = child.kill();
-                        child.wait()?;
-                        result?;
-                        return Err(format!("{program} read timed out").into());
-                    }
+// verus-boundary f9b73282034e8883d19f1df4f44a4b400a9237b5259fdcaa5c84060de0b491c7 Spawn the command with closed stdin, drain both pipes and wait or kill it against an OS deadline.
+pub fn execute(command: &mut Command, timeout: Duration) -> Result<Reply> {
+    let mut child = command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()?;
+    let start = Instant::now();
+    let stdout = child.stdout.take().unwrap();
+    let stderr = child.stderr.take().unwrap();
+    thread::scope(|scope| {
+        let out = scope.spawn(move || capture(stdout));
+        let err = scope.spawn(move || capture(stderr));
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(s)) => break s,
+                Ok(None) if start.elapsed() < timeout => thread::sleep(Duration::from_millis(25)),
+                result => {
+                    let _ = child.kill();
+                    child.wait()?;
+                    result?;
+                    return Err(
+                        format!("{} timed out", command.get_program().to_string_lossy()).into(),
+                    );
                 }
-            };
-            Ok(Reply {
-                code: status.code(),
-                stdout: out.join().unwrap()?,
-                stderr: err.join().unwrap()?,
-            })
+            }
+        };
+        Ok(Reply {
+            code: status.code(),
+            stdout: out.join().unwrap()?,
+            stderr: err.join().unwrap()?,
         })
+    })
+}
+
+impl Transport for System {
+    // verus-boundary 371e93f1651b77955b85cb81bc6faf214cd1eeab4e596e83aaacde85cf714b3b Construct the requested OS command for the shared process transport.
+    fn read(&self, program: &str, argv: &[&str], timeout: Duration) -> Result<Reply> {
+        execute(Command::new(program).args(argv), timeout)
     }
     // verus-boundary 75d663b10d3450c455268e7c9fc142f8473489d8a6f39a973d4e09902a3be69a Wait for the selected retry delay on the OS clock.
     fn pause(&self, seconds: u64) {
