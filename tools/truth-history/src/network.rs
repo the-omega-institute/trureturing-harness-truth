@@ -7,7 +7,7 @@ use std::{io, thread};
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
 pub struct Reply {
-    pub ok: bool,
+    pub code: Option<i32>,
     pub stdout: Vec<u8>,
     pub stderr: Vec<u8>,
 }
@@ -27,7 +27,7 @@ fn capture(mut pipe: impl Read) -> io::Result<Vec<u8>> {
 }
 
 impl Transport for System {
-    // verus-boundary 93b601f0ef1bb4f8ff3250d0f1e4ad48cc3f01acb4d56a5d94d93b58d893a7ea Run gh or curl and collect both streams, timeout and exit status.
+    // verus-boundary 421615ed1b1feb5a9848a840da0c372ed9ca4746073a679fb306fb1b32e24c99 Run gh or curl and collect both streams, timeout and exit status.
     fn read(&self, program: &str, argv: &[&str], timeout: Duration) -> Result<Reply> {
         let mut child = Command::new(program)
             .args(argv)
@@ -56,7 +56,7 @@ impl Transport for System {
                 }
             };
             Ok(Reply {
-                ok: status.success(),
+                code: status.code(),
                 stdout: out.join().unwrap()?,
                 stderr: err.join().unwrap()?,
             })
@@ -91,7 +91,7 @@ fn field<'a>(headers: &'a str, name: &str) -> Option<&'a str> {
 }
 
 // Only idempotent reads are retried. REST and GraphQL report limits differently.
-// verus-boundary 8b664388fe33cb25d0be9354dff4829decdf13740c940b997f85a06e50f67e8f Decode GitHub API replies and clock readings for throttled and retry.
+// verus-boundary 54835a944d9bd45836c6e118e646e7a41150f5641563d29a989b558b40d18175 Decode GitHub API replies and clock readings for throttled and retry.
 pub fn github(io: &impl Transport, argv: &[&str]) -> Result<Value> {
     let started = Instant::now();
     for attempt in 0..4 {
@@ -103,7 +103,8 @@ pub fn github(io: &impl Transport, argv: &[&str]) -> Result<Value> {
             .nth(1)
             .or_else(|| error.split_once("HTTP ").and_then(|(_, s)| s.get(..3)));
         let mut graphql_limit = false;
-        if reply.ok || (argv.starts_with(&["api", "graphql"]) && status == Some("200")) {
+        if reply.code == Some(0) || (argv.starts_with(&["api", "graphql"]) && status == Some("200"))
+        {
             let data: Value = serde_json::from_slice(body)?;
             if let Some(errors) = data["errors"].as_array().filter(|v| !v.is_empty()) {
                 graphql_limit = errors.iter().any(|e| {
@@ -116,7 +117,7 @@ pub fn github(io: &impl Transport, argv: &[&str]) -> Result<Value> {
                     return Err("GitHub rejected release history query".into());
                 }
             }
-            if reply.ok && !graphql_limit {
+            if reply.code == Some(0) && !graphql_limit {
                 return Ok(data);
             }
         }
