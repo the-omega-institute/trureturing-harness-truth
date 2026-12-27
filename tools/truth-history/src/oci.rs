@@ -10,21 +10,21 @@ pub enum Lookup {
 }
 
 #[cfg_attr(verus_keep_ghost, verus_spec(ok => ensures
-    ok == (diagnostic.len() == expected.len() &&
-        forall|j:int| 0 <= j < diagnostic.len() ==> diagnostic@[j] == expected@[j])
+    ok == (actual.len() == expected.len() &&
+        forall|j:int| 0 <= j < actual.len() ==> actual@[j] == expected@[j])
 ))]
-pub fn missing_tag(diagnostic: &[u8], expected: &[u8]) -> bool {
-    if diagnostic.len() != expected.len() {
+pub fn same_bytes(actual: &[u8], expected: &[u8]) -> bool {
+    if actual.len() != expected.len() {
         return false;
     }
     let mut i = 0;
     #[cfg_attr(verus_keep_ghost, verus_spec(
-        invariant i <= diagnostic.len(), diagnostic.len() == expected.len(),
-            forall|j:int| 0 <= j < i ==> diagnostic@[j] == expected@[j],
-        decreases diagnostic.len() - i,
+        invariant i <= actual.len(), actual.len() == expected.len(),
+            forall|j:int| 0 <= j < i ==> actual@[j] == expected@[j],
+        decreases actual.len() - i,
     ))]
-    while i < diagnostic.len() {
-        if diagnostic[i] != expected[i] {
+    while i < actual.len() {
+        if actual[i] != expected[i] {
             return false;
         }
         i += 1;
@@ -51,6 +51,14 @@ pub fn lookup(status: i32, empty: bool, absent: bool, pushed: bool) -> Lookup {
 ))]
 pub fn descriptor_valid(digest: bool, size: u64) -> bool {
     digest && size > 0
+}
+
+// A public mirror carries the immutable digest. A tag lookup also supplies the descriptor size.
+#[cfg_attr(verus_keep_ghost, verus_spec(ok => ensures
+    ok == (digest && (declared == None || declared == Some(size)))
+))]
+pub fn manifest_identity(digest: bool, size: u64, declared: Option<u64>) -> bool {
+    digest && (declared.is_none() || declared == Some(size))
 }
 
 #[cfg_attr(verus_keep_ghost, verus_spec(ok => ensures
@@ -94,7 +102,6 @@ mod registry {
         network::{execute, Reply, Result},
         pins,
         reader::{Publication, RECORD, REPOSITORY},
-        report,
     };
     use serde_json::Value;
     use std::{env, fs, io::Write, path::Path, process::Command, time::Duration};
@@ -113,8 +120,8 @@ mod registry {
         pub record: &'a str,
     }
 
-    // verus-boundary e3da82fe5fe06b731113692145ec40dcea40bc122657fcac4c5ab1538d89371b Decode a registry or record JSON object with duplicate field detection at all nesting levels.
-    fn document(bytes: &[u8]) -> Result<Value> {
+    // verus-boundary fad9c6b573e6a4db5700b39399fc6d0e79e4a1117176d5e57871aed7f6820366 Decode a registry or record JSON object with duplicate field detection at all nesting levels.
+    pub fn document(bytes: &[u8]) -> Result<Value> {
         canonical::checked_fields(bytes)?;
         Ok(serde_json::from_slice(bytes)?)
     }
@@ -159,7 +166,7 @@ mod registry {
         })
     }
 
-    // verus-boundary a92a384826eae377530dd12d340c3ce54a1396b41a8cbfed34ad26839c76bde2 Stream the archive hash, exchange ORAS commands and decode fields for admitted, lookup, measured, asset and subject before writing Actions output.
+    // verus-boundary 879c431848028618d4aaa8d1ec8357f3b3ea20b0511a971a54012a7832f81865 Stream the archive hash, exchange ORAS commands and decode fields for admitted, lookup, measured, asset and subject before writing Actions output.
     pub fn publish(
         dir: &Path,
         build: Build<'_>,
@@ -189,7 +196,7 @@ mod registry {
             match lookup(
                 reply.code.unwrap_or(-1),
                 reply.stdout.is_empty(),
-                missing_tag(diagnostic, missing.as_bytes()),
+                same_bytes(diagnostic, missing.as_bytes()),
                 pushed,
             ) {
                 Lookup::Inspect => break document(&reply.stdout)?,
@@ -230,36 +237,63 @@ mod registry {
         if !succeeded(raw.code) {
             return Err("cannot read the immutable Truth manifest".into());
         }
-        let manifest = document(&raw.stdout)?;
+        check_manifest(
+            &raw.stdout,
+            key,
+            Some(declared),
+            &Layer {
+                source: build.source,
+                id,
+                name: &name,
+                size,
+                digest: &format!("sha256:{digest}"),
+            },
+        )?;
+        out.write_all(format!("digest={key}\nreference={reference}\n").as_bytes())?;
+        Ok(out.flush()?)
+    }
+
+    pub struct Layer<'a> {
+        pub source: &'a str,
+        pub id: &'a str,
+        pub name: &'a str,
+        pub size: u64,
+        pub digest: &'a str,
+    }
+
+    // verus-boundary 3b95897f7e41ce477219b421cd5f3237fcc3e3468898d535f4ad96192d45d5d9 Extract OCI layer metadata, release annotations and measured digest for subject, manifest_identity and asset.
+    pub fn check_manifest(
+        bytes: &[u8],
+        key: &str,
+        declared: Option<u64>,
+        expected: &Layer<'_>,
+    ) -> Result<()> {
+        let manifest = document(bytes)?;
         let layers = manifest["layers"].as_array().ok_or("missing layers")?;
         let layer = layers.first().ok_or("empty layer list")?;
         let annotations = &manifest["annotations"];
         let m = Manifest {
             kind: manifest["artifactType"] == MEDIA,
-            revision: annotations[REV] == build.source,
-            source: annotations[SOURCE] == source,
-            release: annotations[RELEASE] == *id,
-            media: layer["mediaType"] == layer_type,
-            title: layer["annotations"][TITLE] == name,
+            revision: annotations[REV] == expected.source,
+            source: annotations[SOURCE]
+                == format!("https://github.com/{REPOSITORY}/commit/{}", expected.source),
+            release: annotations[RELEASE] == expected.id,
+            media: layer["mediaType"] == format!("{MEDIA}+tar+gzip"),
+            title: layer["annotations"][TITLE] == expected.name,
         };
         if !subject(
-            report::measured(
-                raw.stdout.len() as u64,
-                declared,
-                pins::hash(&raw.stdout) == key,
-            ),
+            manifest_identity(pins::hash(bytes) == key, bytes.len() as u64, declared),
             asset(
                 layers.len(),
-                size,
+                expected.size,
                 layer["size"].as_u64().ok_or("missing layer size")?,
-                layer["digest"] == format!("sha256:{digest}"),
+                layer["digest"] == expected.digest,
             ),
             &m,
         ) {
             return Err("OCI manifest differs from the admitted Truth archive".into());
         }
-        out.write_all(format!("digest={key}\nreference={reference}\n").as_bytes())?;
-        Ok(out.flush()?)
+        Ok(())
     }
 
     // verus-boundary 76d62d94224a942d3a3977d3c0fe5ee9ceadb111cbafc97b77fc2992ff3b3665 Read the workflow environment and open the Actions output file for appending.

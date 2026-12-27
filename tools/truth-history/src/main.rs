@@ -28,6 +28,9 @@ mod pins;
 mod planner;
 #[cfg(test)]
 mod planner_tests;
+mod public;
+#[cfg(test)]
+mod public_tests;
 #[cfg(not(verus_keep_ghost))]
 mod reader;
 mod report;

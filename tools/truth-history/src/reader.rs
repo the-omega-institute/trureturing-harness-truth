@@ -290,7 +290,7 @@ pub fn write_history(mut output: impl Write, rows: &[MirrorEntry]) -> Result<()>
     Ok(())
 }
 
-// verus-boundary a2810499179811a8d70173bf0ea36b6642cbcd19c0d76cbf6eb10d6ab7d43859 Decode arguments and write the selected file or workflow output.
+// verus-boundary e94352284f555895418ae385cf03b78df1b70298d950f950b797ba85fa075d5a Decode arguments and write the selected file or workflow output.
 pub fn run() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
     match args.as_slice() {
@@ -298,6 +298,7 @@ pub fn run() -> Result<()> {
         [cmd, assets] if cmd == "publish" => crate::draft::run(assets)?,
         [cmd, rest @ ..] if cmd == "reports" => crate::downloads::run(rest)?,
         [cmd, rest @ ..] if cmd == "assemble" => crate::handoff::run(rest)?,
+        [cmd] if cmd == "verify" => crate::public::run()?,
         [cmd] if cmd == "generations" => crate::planner::run()?,
         [cmd] if cmd == "history" => write_history(std::io::stdout().lock(), &history(&System)?)?,
         [cmd, source, files @ ..] if cmd == "select" && files.len() <= 1 => {
@@ -318,7 +319,7 @@ pub fn run() -> Result<()> {
             }
         }
         _ => return Err(
-            "expected assemble, reports, generations, history, oci ASSETS, publish ASSETS or select SOURCE [FILE]"
+            "expected assemble, reports, generations, history, verify, oci ASSETS, publish ASSETS or select SOURCE [FILE]"
                 .into(),
         ),
     }
