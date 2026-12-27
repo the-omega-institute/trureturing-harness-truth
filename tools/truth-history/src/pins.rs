@@ -1,7 +1,7 @@
 //! Read the two Report selections and recover only the original Truth attempt.
 use crate::{
     generation as gate, identifier,
-    network::{github, request, Result, Transport},
+    network::{github, request, response, Result, Transport},
     reader::REPOSITORY,
     report,
 };
@@ -29,36 +29,76 @@ pub fn get(io: &impl Transport, path: &str) -> Result<Value> {
     )
 }
 
-// verus-boundary 51c44d61b61677d7883993076988aab769b606e0f15958a2bacbb71375ef3bfe Read a paginated GitHub collection and flatten the named JSON arrays.
-pub fn pages(io: &impl Transport, path: &str, key: Option<&str>) -> Result<Vec<Value>> {
-    let reply = github(
-        io,
-        &[
-            "api",
-            "--paginate",
-            "--slurp",
-            &format!("repos/{REPOSITORY}/{path}"),
-        ],
-    )?;
-    let pages = reply
-        .as_array()
-        .filter(|p| !p.is_empty())
-        .ok_or("missing GitHub page")?;
-    let mut rows = Vec::new();
-    for page in pages {
-        let items = key.map_or(page, |k| &page[k]);
-        rows.extend_from_slice(items.as_array().ok_or("invalid GitHub page")?);
+// GitHub returns repository-ID URLs. Read only the page number, never a new target.
+// verus-boundary b3a1290f6c72bdd92d27011b21ca0da46982490161e8e50512fa6d58792d7b33 Decode Link fields and supply successor count and page number to page. Never forward a Link target.
+fn continuation(headers: &str, page: u64) -> Result<gate::Page> {
+    let mut count = 0;
+    let mut next = 0;
+    for (name, field) in headers.lines().filter_map(|line| line.split_once(':')) {
+        if !name.eq_ignore_ascii_case("link") {
+            continue;
+        }
+        for link in field.split(',') {
+            let (url, rel) = link.trim().split_once(';').ok_or("invalid GitHub Link")?;
+            match rel.trim() {
+                "rel=\"prev\"" | "rel=\"first\"" | "rel=\"last\"" => continue,
+                "rel=\"next\"" => (),
+                _ => return Err("invalid GitHub link relation".into()),
+            }
+            count += 1;
+            let query = url
+                .trim()
+                .strip_prefix('<')
+                .and_then(|u| u.strip_suffix('>'))
+                .and_then(|u| u.split_once('?'))
+                .ok_or("invalid next page link")?
+                .1;
+            let mut values = query.split('&').filter_map(|p| p.strip_prefix("page="));
+            next = values.next().ok_or("missing next page")?.parse()?;
+            if values.next().is_some() {
+                return Err("ambiguous page number".into());
+            }
+        }
     }
-    Ok(rows)
+    Ok(gate::page(page, count, next))
 }
 
-// verus-boundary 13a3cb1ced5f36e955f0c85294b17d1cd9f967a7e3217e8c74463f073858c83a Request the binary content by GitHub artifact or asset identifier.
+// verus-boundary 69b5ed35ffe07f9f5eca2d0c0b0729420939a732595d7b98599579ad6af0f8bf Fetch and decode collection members at each page selected by page, preserving the original endpoint and query.
+pub fn pages(io: &impl Transport, path: &str, key: Option<&str>) -> Result<Vec<Value>> {
+    let mut rows = Vec::new();
+    let mut page = 1;
+    let base = format!("repos/{REPOSITORY}/{path}");
+    let mut target = base.clone();
+    loop {
+        let (headers, body) =
+            response(io, &["api", "--include", &target], false)?.ok_or("missing GitHub page")?;
+        let value: Value = serde_json::from_slice(&body)?;
+        let items = key.map_or(&value, |k| &value[k]);
+        rows.extend_from_slice(items.as_array().ok_or("invalid GitHub page")?);
+        match continuation(&headers, page)? {
+            gate::Page::Done => return Ok(rows),
+            gate::Page::Reject => return Err("nonconsecutive GitHub pagination".into()),
+            gate::Page::Read(n) => {
+                page = n;
+                target = format!("{base}&page={n}");
+            }
+        }
+    }
+}
+
+// verus-boundary b2ab4f41a1e1b92937e3ee46c4b13aa3f55bd436e6b2e75ff6e1967af95137b1 Request header-bearing GitHub artifact and release downloads and return the payload after response framing.
 pub fn bytes(io: &impl Transport, path: &str, release: bool) -> Result<Vec<u8>> {
     let url = format!("repos/{REPOSITORY}/{path}");
     let args: &[&str] = if release {
-        &["api", "-H", "Accept: application/octet-stream", &url]
+        &[
+            "api",
+            "--include",
+            "-H",
+            "Accept: application/octet-stream",
+            &url,
+        ]
     } else {
-        &["api", &url]
+        &["api", "--include", &url]
     };
     request(io, args, false)?.ok_or_else(|| "missing GitHub artifact".into())
 }

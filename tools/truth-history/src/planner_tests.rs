@@ -30,8 +30,8 @@ impl Api {
             String::new()
         };
         self.set(&format!("actions/runs/{run}/artifacts?{filter}per_page=100"),
-            json!([{"artifacts":[]},{"artifacts":[{"name":name,"expired":false,"id":id,
-            "workflow_run":{"id":run,"head_branch":"dev"},"digest":pins::hash(&zip),"size_in_bytes":zip.len()}]}]));
+            json!({"artifacts":[{"name":name,"expired":false,"id":id,
+            "workflow_run":{"id":run,"head_branch":"dev"},"digest":pins::hash(&zip),"size_in_bytes":zip.len()}]}));
         self.0.insert(format!("actions/artifacts/{id}/zip"), zip);
     }
     fn new(sources: &[&str]) -> Self {
@@ -39,7 +39,7 @@ impl Api {
         let refs:Vec<_>=sources.iter().map(|s|json!({"ref":format!("refs/tags/lean-modules-{s}-report"),"object":{"sha":s,"type":"commit"}})).collect();
         api.set(
             "git/matching-refs/tags/lean-modules-?per_page=100",
-            json!([refs]),
+            json!(refs),
         );
         api.set(
             "git/matching-refs/heads/lean-modules-published-report",
@@ -80,12 +80,11 @@ impl Transport for Api {
             .strip_prefix(&format!("repos/{REPOSITORY}/"))
             .unwrap();
         let flags = &argv[..argv.len() - 1];
-        if key.starts_with("actions/artifacts/") {
-            assert_eq!(flags, ["api"]);
-        } else if key.starts_with("releases/assets/") {
-            assert_eq!(flags, ["api", "-H", "Accept: application/octet-stream"]);
-        } else if key.contains("per_page=100") {
-            assert_eq!(flags, ["api", "--paginate", "--slurp"]);
+        if key.starts_with("releases/assets/") {
+            assert_eq!(
+                flags,
+                ["api", "--include", "-H", "Accept: application/octet-stream"]
+            );
         } else {
             assert_eq!(flags, ["api", "--include"]);
         }
@@ -94,7 +93,7 @@ impl Transport for Api {
             .get(key)
             .unwrap_or_else(|| panic!("unexpected read {key}"));
         Ok(Reply {
-            code: Some(0),
+            code: Some(i32::from(body.starts_with(b"HTTP/2 403"))),
             stdout: body.clone(),
             stderr: vec![],
         })
@@ -192,10 +191,10 @@ fn reject_duplicate_fields_large_members_wrong_artifacts_and_lost_attempts() {
         json!({"name":"other"}),
         json!({"name":"generation-pin-5","expired":true}),
     ] {
-        api.set(path, json!([{"artifacts":[row]}]));
+        api.set(path, json!({"artifacts":[row]}));
         assert!(pins::existing(&api, 5, 2).is_err());
     }
-    api.set(path, json!([{"artifacts":[]}]));
+    api.set(path, json!({"artifacts":[]}));
     let j = |a: u64, s: &str| json!({"name":"pin","run_attempt":a,"conclusion":"failure","steps":[{"name":"Save Truth generations","conclusion":s}]});
     for (attempts, ok) in [
         (vec![], false),
@@ -206,7 +205,7 @@ fn reject_duplicate_fields_large_members_wrong_artifacts_and_lost_attempts() {
     ] {
         api.set(
             "actions/runs/5/jobs?filter=all&per_page=100",
-            json!([{"jobs":attempts}]),
+            json!({"jobs":attempts}),
         );
         assert_eq!(pins::existing(&api, 5, 3).is_ok(), ok);
     }
@@ -449,4 +448,93 @@ fn missing_optional_release_is_distinct_from_a_denied_or_failed_read() {
         }
         assert!(pins::get(&transport, "branches/dev").is_err());
     }
+}
+
+#[test]
+fn one_quota_reset_retries_only_the_limited_page() {
+    use std::sync::Mutex;
+    use std::time::{SystemTime, UNIX_EPOCH};
+    #[derive(Default)]
+    struct Pages(Mutex<usize>, Mutex<Vec<u64>>);
+    impl Transport for Pages {
+        fn read(&self, program: &str, argv: &[&str], _: Duration) -> Result<Reply> {
+            let mut n = self.0.lock().unwrap();
+            let page = if *n == 0 { "" } else { "&page=2" };
+            let path =
+                format!("repos/{REPOSITORY}/actions/runs/7/jobs?filter=all&per_page=100{page}");
+            assert_eq!(program, "gh");
+            assert_eq!(argv, ["api", "--include", &path]);
+            let reset = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs() + 900;
+            let data = match *n {
+                0 => "HTTP/2 200 OK\r\nLink: <https://api.github.com/repositories/1/jobs?page=2&filter=all>; rel=\"next\"\r\n\r\n{\"jobs\":[1]}".to_string(),
+                1 => format!("HTTP/2 403 Forbidden\r\nX-RateLimit-Remaining: 0\r\nX-RateLimit-Reset: {reset}\r\n\r\n{{}}"),
+                2 => "HTTP/2 200 OK\nLink: <https://api.github.com/repositories/1/jobs?page=1>; rel=\"prev\"\n\n{\"jobs\":[2]}".to_owned(),
+                _ => panic!("unexpected read"),
+            };
+            *n += 1;
+            Ok(Reply {
+                code: Some(i32::from(*n == 2)),
+                stdout: data.into_bytes(),
+                stderr: vec![],
+            })
+        }
+        fn pause(&self, s: u64) {
+            self.1.lock().unwrap().push(s)
+        }
+    }
+    let io = Pages::default();
+    let rows = pins::pages(
+        &io,
+        "actions/runs/7/jobs?filter=all&per_page=100",
+        Some("jobs"),
+    )
+    .unwrap();
+    assert_eq!(rows, [json!(1), json!(2)]);
+    assert!(matches!(io.1.lock().unwrap().as_slice(), [895..=901]));
+}
+
+#[test]
+fn never_accept_a_partial_or_repeated_selection() {
+    let path = "actions/runs/5/artifacts?per_page=100";
+    let mut api = Api::default();
+    api.pin(5, "generation-pin-5", "sources.json", b"[]");
+    let row = api.0[path].clone();
+    let next = format!("{path}&page=2");
+    api.0.insert(next.clone(), row.clone());
+    let page = |n| {
+        [
+            format!(
+                "HTTP/2 200 OK\r\nLink: <https://api.github.com/r?page={n}>; rel=\"next\"\r\n\r\n"
+            )
+            .into_bytes(),
+            row.clone(),
+        ]
+        .concat()
+    };
+    api.0.insert(path.into(), page(2));
+    assert!(pins::existing(&api, 5, 2).is_err());
+    api.0
+        .insert(next.clone(), b"HTTP/2 403 Forbidden\n\n{}".to_vec());
+    assert!(pins::existing(&api, 5, 2)
+        .unwrap_err()
+        .to_string()
+        .contains("403"));
+    api.0.insert(next, page(2));
+    assert!(pins::existing(&api, 5, 2).is_err());
+    api.0.insert(path.into(), page(3));
+    assert!(pins::existing(&api, 5, 2).is_err());
+}
+
+#[test]
+fn keep_binary_headers_separate_from_the_artifact() {
+    let mut api = Api::default();
+    let path = "actions/artifacts/11/zip";
+    api.0.insert(
+        path.into(),
+        b"HTTP/2 200 OK\n\nPK\x03\x04\r\n\r\n\xff".to_vec(),
+    );
+    assert_eq!(
+        pins::bytes(&api, path, false).unwrap(),
+        b"PK\x03\x04\r\n\r\n\xff"
+    );
 }

@@ -299,3 +299,29 @@ pub fn depth(protected: bool, same: bool, ancestor: bool, ahead: u64) -> Option<
 pub fn endpoints(tip: bool, end: bool) -> bool {
     tip && end
 }
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Page {
+    Done,
+    Read(u64),
+    Reject,
+}
+
+// Only the immediate successor can be requested. Zero encodes a malformed next link.
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures
+    r == if current == 0 { Page::Reject }
+         else if count == 0 { Page::Done }
+         else if count == 1 && next as int == current as int + 1 { Page::Read(next) }
+         else { Page::Reject }
+))]
+pub fn page(current: u64, count: usize, next: u64) -> Page {
+    if current == 0 {
+        Page::Reject
+    } else if count == 0 {
+        Page::Done
+    } else if count == 1 && current < u64::MAX && next == current + 1 {
+        Page::Read(next)
+    } else {
+        Page::Reject
+    }
+}
