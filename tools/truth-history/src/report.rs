@@ -212,3 +212,49 @@ pub fn measured(size: u64, expected: u64, digest: bool) -> bool {
 pub fn changed(reused: bool) -> bool {
     !reused
 }
+
+// Only a compatible Report base reaches this decision. Blueprint reuse
+// depends on producer identity even if no Report rows were reused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tree {
+    Skip,
+    Probe,
+    Reject,
+}
+
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures
+    (r == Tree::Reject) == (!valid_source || !valid_pin),
+    (r == Tree::Probe) == (valid_source && valid_pin && same),
+    (r == Tree::Skip) == (valid_source && valid_pin && !same),
+))]
+pub fn tree(valid_source: bool, valid_pin: bool, same: bool) -> Tree {
+    if !valid_source || !valid_pin {
+        Tree::Reject
+    } else if same {
+        Tree::Probe
+    } else {
+        Tree::Skip
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Probe {
+    Ready,
+    Fetch,
+    Reject,
+}
+
+#[cfg_attr(verus_keep_ghost, verus_spec(r => ensures
+    (r == Probe::Ready) == (code == Some(0i32)),
+    (r == Probe::Fetch) == (!fetched && (code == Some(1i32) || code == Some(128i32))),
+    (r == Probe::Reject) == (code != Some(0i32) && (fetched || (code != Some(1i32) && code != Some(128i32)))),
+))]
+pub fn probe(code: Option<i32>, fetched: bool) -> Probe {
+    if code == Some(0) {
+        Probe::Ready
+    } else if !fetched && (code == Some(1) || code == Some(128)) {
+        Probe::Fetch
+    } else {
+        Probe::Reject
+    }
+}

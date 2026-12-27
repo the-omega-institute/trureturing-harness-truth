@@ -37,11 +37,57 @@ const SAFE: &percent_encoding::AsciiSet = &NON_ALPHANUMERIC
 
 pub trait Source {
     fn fetch(&self, version: &str, name: &str, to: &Path, optional: bool) -> Result<bool>;
+    fn prepare_index(&self, source: &str, producer: Option<&str>) -> Result<()>;
 }
 
-pub struct Public<T>(pub T);
+pub struct Public<T> {
+    pub transport: T,
+    pub producer: String,
+}
 impl<T: Transport> Source for Public<T> {
-    // verus-boundary 4253c69928b290447b8f9a8bae812c283449a4909cd819cf729f6ac60edba7ea Stream a GitHub release asset to private storage and pass the curl exit code and final HTTP status to downloaded.
+    // verus-boundary 702fb55dfbcd54490643ae443ca8ce6f7532e128f99ec0a105243c29c0ddb9fe Invoke Git on the validated prior commit and pass observed process results to tree, probe and succeeded.
+    fn prepare_index(&self, source: &str, producer: Option<&str>) -> Result<()> {
+        use report::{Probe, Tree};
+        match report::tree(
+            identifier(source.as_bytes(), 40),
+            identifier(self.producer.as_bytes(), 40),
+            producer == Some(self.producer.as_str()),
+        ) {
+            Tree::Skip => return Ok(()),
+            Tree::Reject => return Err("invalid source or producer for Blueprint reuse".into()),
+            Tree::Probe => (),
+        }
+        let tree = format!("{source}^{{tree}}");
+        let mut fetched = false;
+        loop {
+            let result =
+                self.transport
+                    .read("git", &["cat-file", "-e", &tree], Duration::from_secs(120))?;
+            match report::probe(result.code, fetched) {
+                Probe::Ready => return Ok(()),
+                Probe::Reject => return Err("cannot read the selected predecessor tree".into()),
+                Probe::Fetch => {
+                    let reply = self.transport.read(
+                        "git",
+                        &[
+                            "fetch",
+                            "--no-tags",
+                            "--depth=1",
+                            "--filter=blob:none",
+                            "origin",
+                            source,
+                        ],
+                        Duration::from_secs(900),
+                    )?;
+                    if !crate::oci::succeeded(reply.code) {
+                        return Err("cannot fetch the selected predecessor tree".into());
+                    }
+                    fetched = true;
+                }
+            }
+        }
+    }
+    // verus-boundary c27699e45b8d3862049c715e50f6f72fe44729278604978effbbce3c0d953404 Stream the requested public asset and supply the curl and HTTP statuses to downloaded.
     fn fetch(&self, version: &str, name: &str, to: &Path, optional: bool) -> Result<bool> {
         let url = format!(
             "https://github.com/{REPOSITORY}/releases/download/{}/{}",
@@ -49,7 +95,7 @@ impl<T: Transport> Source for Public<T> {
             utf8_percent_encode(name, SAFE)
         );
         let out = to.to_str().ok_or("non-UTF-8 output path")?;
-        let r = self.0.read(
+        let r = self.transport.read(
             "curl",
             &[
                 "--fail",
@@ -183,7 +229,7 @@ fn compatible(path: &Path) -> Result<bool> {
     Ok(first == PREFIX && last == SUFFIX)
 }
 
-// verus-boundary 1d0d05aafbf12519c67393e1c74b9d886ce3ef536b629f80e743ff7559ef3bc0 Decode the predecessor coordinate, compare records, and collect the rows selected by the verified base and reusable decisions.
+// verus-boundary 253a26364b03108656cd782665646e2dbbf0c14765119619571bcd0d51ec6f50 Decode the two publication records, read the prior bundle and pass metadata to base, tree and reusable.
 fn prior<'a>(
     src: &impl Source,
     release: &Release,
@@ -232,8 +278,8 @@ fn prior<'a>(
     if report::base(same, Some(complete), None, false) != report::Base::Compare {
         return Ok(None);
     }
-    let outer: serde_json::Value = serde_json::from_slice(&bytes)?;
-    let inner: serde_json::Value = serde_json::from_slice(&fs::read(dir.join(RECORD))?)?;
+    let outer = crate::oci::document(&bytes)?;
+    let inner = crate::oci::document(&fs::read(dir.join(RECORD))?)?;
     let matches = outer == inner;
     match report::base(
         same,
@@ -245,6 +291,7 @@ fn prior<'a>(
         report::Base::Reuse => (),
         _ => return Err("publication and previous bundle disagree".into()),
     }
+    src.prepare_index(commit, outer["producer_commit"].as_str())?;
     let reused: BTreeSet<_> = index
         .targets
         .iter()
@@ -324,7 +371,7 @@ pub fn read(
     Ok(())
 }
 
-// verus-boundary 11bb872a3dbf2d74bcc2c12de7601f10f32ab7fb8bdff6eedcf0ba47040d45fa Receive the workflow's explicit pinned inputs and the source-relative Inspector contract.
+// verus-boundary 4f67301c82166a6d7daf4ca95c06094f38e07464f7290d1909ea4832083bcc89 Read the pinned producer, paths and source-selected Inspector profile from the workflow.
 pub fn run(args: &[String]) -> Result<()> {
     let [commit, digest, selection, base, inventory, modules] = args else {
         return Err(
@@ -334,7 +381,10 @@ pub fn run(args: &[String]) -> Result<()> {
     };
     wire(Path::new(".config/mise/conf.d/lean-inspector.toml"))?;
     read(
-        &Public(System),
+        &Public {
+            transport: System,
+            producer: std::env::var("TRUTH_TOOLS_COMMIT")?,
+        },
         commit,
         digest,
         Path::new(selection),
