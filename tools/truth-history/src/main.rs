@@ -9,12 +9,19 @@ mod assembly_tests;
 mod canonical;
 #[cfg(not(verus_keep_ghost))]
 mod downloads;
+mod generation;
 #[cfg(not(verus_keep_ghost))]
 mod handoff;
 #[cfg(not(verus_keep_ghost))]
 mod inspector;
 #[cfg(not(verus_keep_ghost))]
 mod network;
+#[cfg(not(verus_keep_ghost))]
+mod pins;
+#[cfg(not(verus_keep_ghost))]
+mod planner;
+#[cfg(test)]
+mod planner_tests;
 #[cfg(not(verus_keep_ghost))]
 mod reader;
 mod report;

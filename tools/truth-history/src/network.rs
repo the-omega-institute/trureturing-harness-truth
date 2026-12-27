@@ -91,8 +91,16 @@ fn field<'a>(headers: &'a str, name: &str) -> Option<&'a str> {
 }
 
 // Only idempotent reads are retried. REST and GraphQL report limits differently.
-// verus-boundary 54835a944d9bd45836c6e118e646e7a41150f5641563d29a989b558b40d18175 Decode GitHub API replies and clock readings for throttled and retry.
+// verus-boundary 2da31b29a8416ca0f71560ceccf8eddd5fe5a4f8b315243c2cd711f426936d3a Decode the response bytes returned by the GitHub transport.
 pub fn github(io: &impl Transport, argv: &[&str]) -> Result<Value> {
+    let bytes = request(io, argv, false)?.ok_or("missing GitHub response")?;
+    Ok(serde_json::from_slice(&bytes)?)
+}
+
+// Only the exact Report release lookup treats a not-yet-created release as absent.
+// The opaque responses include Actions ZIPs and pinned Report indexes.
+// verus-boundary 6da8be167af8694b91e52c81678f710f416bf3592dc09b078f5649610fd6c2f4 Execute read-only API calls, extract response status and retry headers, and read clocks for retry and throttled.
+pub fn request(io: &impl Transport, argv: &[&str], optional: bool) -> Result<Option<Vec<u8>>> {
     let started = Instant::now();
     for attempt in 0..4 {
         let reply = io.read("gh", argv, Duration::from_secs(120))?;
@@ -102,9 +110,15 @@ pub fn github(io: &impl Transport, argv: &[&str]) -> Result<Value> {
             .split_whitespace()
             .nth(1)
             .or_else(|| error.split_once("HTTP ").and_then(|(_, s)| s.get(..3)));
+        if optional && reply.code != Some(0) && status == Some("404") {
+            return Ok(None);
+        }
         let mut graphql_limit = false;
         if reply.code == Some(0) || (argv.starts_with(&["api", "graphql"]) && status == Some("200"))
         {
+            if !argv.starts_with(&["api", "graphql"]) {
+                return Ok(Some(body.to_vec()));
+            }
             let data: Value = serde_json::from_slice(body)?;
             if let Some(errors) = data["errors"].as_array().filter(|v| !v.is_empty()) {
                 graphql_limit = errors.iter().any(|e| {
@@ -118,7 +132,7 @@ pub fn github(io: &impl Transport, argv: &[&str]) -> Result<Value> {
                 }
             }
             if reply.code == Some(0) && !graphql_limit {
-                return Ok(data);
+                return Ok(Some(body.to_vec()));
             }
         }
         let exhausted = field(headers, "x-ratelimit-remaining") == Some("0");

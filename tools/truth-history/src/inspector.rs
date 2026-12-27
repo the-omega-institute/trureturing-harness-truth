@@ -49,17 +49,9 @@ struct Entry {
     name: String,
 }
 
-// verus-boundary 86c701cc7a7d31b9ba8e08370586ad1c8a06178a5602807d554366e6a3b78a10 Serde structs also accept positional arrays. Require the actual object wire shape at every level.
-fn object<'a, T: Deserialize<'a>>(raw: &'a RawValue) -> Result<T> {
-    if !raw.get().starts_with('{') {
-        return Err("expected an Inspector JSON object".into());
-    }
-    Ok(serde_json::from_str(raw.get())?)
-}
-
-// verus-boundary 367fdcee037c201d2b6e8d214cf4962f256df468b4214b7839e86c816615068a Decode strict Inspector record fields. Observe membership, module identity and projection uniqueness for the verified admission decisions.
+// verus-boundary 62e7cb075803197bdd50253b2395b430a6bbbfb4103ea063725d91d3ed2f3239 Decode Inspector objects and project row identity and provenance fields into the admission predicates.
 pub fn decode(name: &str, raw: &[u8], origin: &[u8], out: &mut dyn Write) -> Result<()> {
-    let module: Module = object(serde_json::from_slice(raw)?)?;
+    let module: Module = canonical::object(serde_json::from_slice(raw)?)?;
     let row = *module.modules.first().ok_or("no module row")?;
     let mut fields = canonical::fields(row)?;
     let identity: String =
@@ -76,12 +68,12 @@ pub fn decode(name: &str, raw: &[u8], origin: &[u8], out: &mut dyn Write) -> Res
     ] {
         fields.remove(key);
     }
-    let provenance: Origin = object(serde_json::from_slice(origin)?)?;
-    let projection: Projection = object(provenance.input_projection)?;
+    let provenance: Origin = canonical::object(serde_json::from_slice(origin)?)?;
+    let projection: Projection = canonical::object(provenance.input_projection)?;
     let mut names = BTreeSet::new();
     let mut entries = Vec::new();
     for input in projection.inputs {
-        let item: Entry = object(input)?;
+        let item: Entry = canonical::object(input)?;
         let kind = item.r#type.strip_prefix("LeanInformationAudit.Contract.");
         entries.push(assembly::input(
             matches!(

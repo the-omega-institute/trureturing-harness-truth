@@ -223,9 +223,9 @@ fn visit(io: &impl Transport, mut consume: impl FnMut(Release) -> bool) -> Resul
 #[derive(Serialize)]
 pub struct MirrorEntry {
     #[serde(rename = "tagName")]
-    tag: String,
+    pub(crate) tag: String,
     pub source_commit: String,
-    pending: bool,
+    pub(crate) pending: bool,
 }
 
 // verus-boundary 533ce166e998189f480d90a7e8875e1018825bcfc2f33b5a462d1d41d631b0b7 Project verified rows to the mirror JSON fields.
@@ -290,12 +290,13 @@ pub fn write_history(mut output: impl Write, rows: &[MirrorEntry]) -> Result<()>
     Ok(())
 }
 
-// verus-boundary 687896a32092e2b80d52f7f2bc8243327d097b87fedd8fddb98c4dc38851b5a5 Decode arguments and write the selected file or workflow output.
+// verus-boundary 9986a1aac40fdf9307cb766802fbd2bae2f87efcef15aa6e4bade1078578ee3e Decode arguments and write the selected file or workflow output.
 pub fn run() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
     match args.as_slice() {
         [cmd, rest @ ..] if cmd == "reports" => crate::downloads::run(rest)?,
         [cmd, rest @ ..] if cmd == "assemble" => crate::handoff::run(rest)?,
+        [cmd] if cmd == "generations" => crate::planner::run()?,
         [cmd] if cmd == "history" => write_history(std::io::stdout().lock(), &history(&System)?)?,
         [cmd, source, files @ ..] if cmd == "select" && files.len() <= 1 => {
             let result = select(&System, source, !files.is_empty())?;
@@ -314,7 +315,11 @@ pub fn run() -> Result<()> {
                 writeln!(output, "existing={tag}")?;
             }
         }
-        _ => return Err("expected assemble, reports, history or select SOURCE [FILE]".into()),
+        _ => {
+            return Err(
+                "expected assemble, reports, generations, history or select SOURCE [FILE]".into(),
+            )
+        }
     }
     Ok(())
 }
