@@ -116,33 +116,60 @@ pub fn decode(name: &str, raw: &[u8], origin: &[u8], out: &mut dyn Write) -> Res
     Ok(out.write_all(b"\n")?)
 }
 
-// verus-boundary 753d989201d6fbc10a1ef918b2590688fbbfea6def7ecf5c2b5523cc2afbc371 Read the central directory count before name lookup can collapse duplicate entries. Check type and encryption even for the unopened materials.
+// verus-boundary 072b7821b3432910b695d7ca6675d257ecea899d5f35a08f7fe3310e40aeb9b1 Read the central directory count before name lookup can collapse duplicate entries. Check type and encryption even for the unopened materials.
 pub fn stream(path: &Path, name: &str, out: &mut dyn Write) -> Result<()> {
     let mut file = BufReader::new(File::open(path)?);
-    // The pinned Inspector emits a single-disk, comment-free three-file ZIP.
-    file.seek(SeekFrom::End(-22))?;
+    // The pinned Inspector emits a single-disk, comment-free ZIP. Check the
+    // number of *bytes* occupied by the three headers too. zip indexes by name
+    // and stops after the declared count, even if another record follows.
+    use std::os::unix::fs::FileExt;
+    let end_at = file.seek(SeekFrom::End(-22))?;
     let mut end = [0u8; 22];
     file.read_exact(&mut end)?;
     if !end.starts_with(b"PK\x05\x06") || end[20..] != [0, 0] || end[8..10] != end[10..12] {
         return Err("invalid Inspector ZIP directory".into());
     }
     let count = u16::from_le_bytes([end[10], end[11]]);
+    let size = u32::from_le_bytes(end[12..16].try_into()?) as u64;
+    let directory = file.get_ref().try_clone()?;
     let mut zip = zip::ZipArchive::new(file)?;
+    let mut cursor = zip.central_directory_start();
+    let start = cursor;
     let unique = zip.len();
+    let mut entries = Vec::new();
     for key in [RAW, ORIGIN, MATERIALS] {
         let i = zip
             .index_for_name(key)
             .ok_or("missing Inspector ZIP member")?;
         let member = zip.by_index_raw(i)?;
-        if !assembly::member(
-            count,
-            unique,
-            member.name_raw() == key.as_bytes(),
-            member.encrypted(),
-            member.unix_mode().unwrap_or(0) & 0o170000,
-        ) {
+        entries.push((member.central_header_start(), key, member.encrypted()));
+    }
+    entries.sort_unstable();
+    for (offset, key, encrypted) in entries {
+        let mut h = [0; 46];
+        directory.read_exact_at(&mut h, offset)?;
+        let short = |i: usize| u16::from_le_bytes([h[i], h[i + 1]]);
+        let length = usize::from(short(28));
+        let mut raw_name = vec![0; length];
+        directory.read_exact_at(&mut raw_name, offset + 46)?;
+        let exact = offset == cursor && h.starts_with(b"PK\x01\x02") && raw_name == key.as_bytes();
+        // Inspector reads the high file attributes even for non-Unix creators.
+        let kind = u32::from(short(40)) & 0o170000;
+        if !assembly::member(count, unique, exact, encrypted, kind) {
             return Err(format!("invalid Inspector ZIP member {key}").into());
         }
+        cursor += 46 + length as u64 + u64::from(short(30)) + u64::from(short(32));
+    }
+    // Large materials can make the publisher emit the ZIP64 end and locator.
+    let mut magic = [0; 4];
+    directory.read_exact_at(&mut magic, cursor)?;
+    if !assembly::directory(
+        cursor - start,
+        size,
+        end_at.checked_sub(cursor),
+        magic == *b"PK\x06\x06",
+    ) {
+        return Err("unexpected Inspector central directory extent".into());
     }
     let mut raw = Vec::new();
     let mut origin = Vec::new();

@@ -137,6 +137,18 @@ fn zip_requires_three_regular_unique_unencrypted_members() {
             .len(),
         3
     );
+    let mut hidden = duplicate.clone();
+    let n = hidden.len();
+    hidden[n - 14] = 3;
+    hidden[n - 12] = 3;
+    fs::write(&path, hidden).unwrap();
+    let hidden_rejected = read().is_err();
+    let mut dos = bytes.clone();
+    dos[headers[1] + 5] = 0;
+    dos[headers[1] + 41] = 0xa1;
+    fs::write(&path, dos).unwrap();
+    let dos_rejected = read().is_err();
+    assert_eq!((hidden_rejected, dos_rejected), (true, true));
     fs::write(&path, duplicate).unwrap();
     assert!(read().is_err());
     for offset in [headers[1] + 8, headers[1] + 41] {
@@ -264,18 +276,22 @@ fn missing_rows_broken_pipe_and_failed_child_leave_no_output_and_allow_retry() -
     let d = dir.path();
     let out = d.join("out");
     fs::write(d.join("names"), br#"["A"]"#)?;
-    struct Broken;
+    struct Broken(bool);
     impl Write for Broken {
-        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+        fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+            if self.0 {
+                return Ok(bytes.len());
+            }
             Err(io::ErrorKind::BrokenPipe.into())
         }
         fn flush(&mut self) -> io::Result<()> {
-            Ok(())
+            Err(io::ErrorKind::BrokenPipe.into())
         }
     }
     for mode in [
         "missing",
         "pipe",
+        "flush",
         "exit",
         "no-file",
         "no-feed",
@@ -287,7 +303,9 @@ fn missing_rows_broken_pipe_and_failed_child_leave_no_output_and_allow_retry() -
         }
         let result = handoff::assemble(d, &out, d, &d.join("names"), d, |_, [_, path, _], feed| {
             if mode == "pipe" {
-                feed(&mut Broken)?;
+                feed(&mut Broken(false))?;
+            } else if mode == "flush" {
+                feed(&mut Broken(true))?;
             }
             if mode != "no-feed" {
                 feed(&mut io::sink())?;

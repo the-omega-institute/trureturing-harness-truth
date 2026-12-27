@@ -14,7 +14,7 @@ use std::{
 
 type Feed<'a> = dyn FnMut(&mut dyn Write) -> Result<()> + 'a;
 
-// verus-boundary 58163e1347a871b8d4eb1f5dcd23984cfd9ccbd2626989721ca17dad1b6ac831 Launch the selected program with a single stdin pipe. Close and reap on either encoder failure or child exit.
+// verus-boundary 2575728e9c696ff25a122449dfe4aa9f11263a82f8ffb0b1f22650356dd848df Launch the selected program with a single stdin pipe. Close and reap on either encoder failure or child exit.
 fn invoke(program: &Path, args: [&Path; 3], feed: &mut Feed<'_>) -> Result<bool> {
     let mut child = Command::new(program)
         .args(args)
@@ -23,7 +23,7 @@ fn invoke(program: &Path, args: [&Path; 3], feed: &mut Feed<'_>) -> Result<bool>
     let sent = match child.stdin.take() {
         Some(stdin) => {
             let mut stream = BufWriter::new(stdin);
-            feed(&mut stream).and_then(|_| Ok(stream.flush()?))
+            feed(&mut stream)
         }
         None => Err("missing assembler stdin".into()),
     };
@@ -32,7 +32,7 @@ fn invoke(program: &Path, args: [&Path; 3], feed: &mut Feed<'_>) -> Result<bool>
     Ok(status.success())
 }
 
-// verus-boundary 8bed72083e84f831aa62c15089231b68e55be63949d1b1bf46b71b866f49713f Decode the ordered file inventories, project each comparison into next, and supply the checked plan and changed rows to the process boundary.
+// verus-boundary 9a8b91fbaf1f2a6414cdb2b14d99924a7d987a8671795567f8ce612103903a00 Decode the ordered file inventories, project each comparison into next, and supply the checked plan and changed rows to the process boundary.
 pub fn assemble(
     program: &Path,
     destination: &Path,
@@ -83,6 +83,7 @@ pub fn assemble(
         for name in &changed {
             inspector::stream(&modules.join(format!("{name}.zip")), name, sink)?;
         }
+        sink.flush()?;
         sent = true;
         Ok(())
     })?;

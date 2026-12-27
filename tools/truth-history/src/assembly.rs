@@ -70,3 +70,10 @@ pub fn admitted(
 pub fn finished(sent: bool, success: bool, installed: bool) -> bool {
     sent && success && installed
 }
+
+#[cfg_attr(verus_keep_ghost, verus_spec(ok => ensures
+    ok == (actual == declared && (gap == Some(0) || (gap == Some(76) && zip64)))
+))]
+pub fn directory(actual: u64, declared: u64, gap: Option<u64>, zip64: bool) -> bool {
+    actual == declared && (gap == Some(0) || (gap == Some(76) && zip64))
+}
