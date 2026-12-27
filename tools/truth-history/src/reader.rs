@@ -9,7 +9,7 @@ use std::{env, fs, io::Write, thread, time::Duration};
 pub const CUTOVER: &str =
     "truth-release-b816f24b3df9d435e423276681801851a04962ddbbdcddaa775c219f564eb937";
 pub(crate) const RECORD: &str = "truth-release-publication.v1.json";
-const PENDING: &str = "<!-- truth-public-admission-pending -->";
+pub(crate) const PENDING: &str = "<!-- truth-public-admission-pending -->";
 pub(crate) const REPOSITORY: &str = "the-omega-institute/trureturing";
 const QUERY:&str="query=query($owner:String!, $name:String!, $endCursor:String) {
 repository(owner:$owner,name:$name) { releases(first:100,after:$endCursor) {
@@ -290,11 +290,12 @@ pub fn write_history(mut output: impl Write, rows: &[MirrorEntry]) -> Result<()>
     Ok(())
 }
 
-// verus-boundary fdc6f09aaa13d9969119ac9e8b54934a4ff2b1eee74609ba49e4379dd5e0ffaf Decode arguments and write the selected file or workflow output.
+// verus-boundary a2810499179811a8d70173bf0ea36b6642cbcd19c0d76cbf6eb10d6ab7d43859 Decode arguments and write the selected file or workflow output.
 pub fn run() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
     match args.as_slice() {
         [cmd, assets] if cmd == "oci" => crate::oci::run(assets)?,
+        [cmd, assets] if cmd == "publish" => crate::draft::run(assets)?,
         [cmd, rest @ ..] if cmd == "reports" => crate::downloads::run(rest)?,
         [cmd, rest @ ..] if cmd == "assemble" => crate::handoff::run(rest)?,
         [cmd] if cmd == "generations" => crate::planner::run()?,
@@ -317,7 +318,7 @@ pub fn run() -> Result<()> {
             }
         }
         _ => return Err(
-            "expected assemble, reports, generations, history, oci ASSETS or select SOURCE [FILE]"
+            "expected assemble, reports, generations, history, oci ASSETS, publish ASSETS or select SOURCE [FILE]"
                 .into(),
         ),
     }

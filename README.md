@@ -20,6 +20,8 @@ The native exporter writes the graph, declarations, source snapshot and bundle. 
 
 After build admission the protected host calls `truth-history oci ASSETS` with `GENERATION`, `TRUTH_TOOLS_COMMIT` and `RECORD_SHA` from that job. The command looks up the release tag and pushes once only on a confirmed missing manifest. It reads the immutable manifest and checks its single layer against the archive, source and release before exposing `digest` and `reference`. The host owns login, signing and public verification.
 
+After signing, pass the immutable reference in `REFERENCE` and the same build inputs to `truth-history publish ASSETS`. It resolves the release with draft visibility. It checks both assets before replacing unfinished uploads and leaves published releases untouched. A failed write stops the command. A later attempt reads the current draft again. Public admission and Latest follow separately.
+
 Run the issuer tests with `cargo +1.95.0 test --locked --manifest-path tools/truth-issuer/Cargo.toml` and a private `CARGO_TARGET_DIR`. Verus checks the production admission decisions. File, process, compression, hash and serialization operations are trusted boundaries.
 
 Run the driver tests with `cargo +1.95.0 test --locked --manifest-path tools/truth-build/Cargo.toml`.
