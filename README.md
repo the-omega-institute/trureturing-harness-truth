@@ -18,9 +18,11 @@ The issuer measures blobs from one Git tree, checks that every report module is 
 
 The native exporter writes the graph, declarations, source snapshot and bundle. The issuer checks the projections and release identity, then streams the eight regular files in fixed order. It publishes the archive and the original record together into a new asset directory. Temporary files are private to one attempt. A failure requires a fresh staging directory.
 
-After build admission the protected host calls `truth-history oci ASSETS` with `GENERATION`, `TRUTH_TOOLS_COMMIT` and `RECORD_SHA` from that job. The command looks up the release tag and pushes once only on a confirmed missing manifest. It reads the immutable manifest and checks its single layer against the archive, source and release before exposing `digest` and `reference`. The host owns login, signing and public verification.
+After build admission the protected host calls `truth-history oci ASSETS` with `GENERATION`, `TRUTH_TOOLS_COMMIT` and `RECORD_SHA` from that job. The command looks up the release tag and pushes once only on a confirmed missing manifest. It reads the immutable manifest and checks its single layer against the archive, source and release before exposing `digest` and `reference`. The host owns login and signing.
 
 After signing, pass the immutable reference in `REFERENCE` and the same build inputs to `truth-history publish ASSETS`. It resolves the release with draft visibility. It checks both assets before replacing unfinished uploads and leaves published releases untouched. A failed write stops the command. A later attempt reads the current draft again. Public admission and Latest follow separately.
+
+`truth-history verify PUBLIC_DIR` creates the directory and downloads the published pair. Both jobs use `$RUNNER_TEMP/truth-public-mirror`. Set `PINNED_SOURCE` to the selected generation. Set `MIRROR_TAG` to the recovered tag or leave it empty to use the newly issued record. The command checks the source tree, immutable OCI layer, workflow attestation, certified producer and embedded record before writing the coordinates to `GITHUB_OUTPUT` for admission.
 
 Run the issuer tests with `cargo +1.95.0 test --locked --manifest-path tools/truth-issuer/Cargo.toml` and a private `CARGO_TARGET_DIR`. Verus checks the production admission decisions. File, process, compression, hash and serialization operations are trusted boundaries.
 
