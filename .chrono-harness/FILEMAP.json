@@ -1019,6 +1019,31 @@
       ]
     },
     {
+      "path": "tools/truth-history/src/downloads.rs",
+      "owner": "host-registrations",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "test-execution",
+          "to": "test:rust-proof-policy-tests"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
+        }
+      ],
+      "verification": {
+        "role": "program",
+        "roots": [
+          {
+            "path": "tools/truth-history/src/main.rs",
+            "operation": "verify.truth-history"
+          }
+        ]
+      }
+    },
+    {
       "path": "tools/truth-history/src/main.rs",
       "owner": "host-registrations",
       "surface": "product",
@@ -1070,6 +1095,68 @@
     },
     {
       "path": "tools/truth-history/src/reader.rs",
+      "owner": "host-registrations",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "test-execution",
+          "to": "test:rust-proof-policy-tests"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
+        }
+      ],
+      "verification": {
+        "role": "program",
+        "roots": [
+          {
+            "path": "tools/truth-history/src/main.rs",
+            "operation": "verify.truth-history"
+          }
+        ]
+      }
+    },
+    {
+      "path": "tools/truth-history/src/report.rs",
+      "owner": "host-registrations",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "test-execution",
+          "to": "test:rust-proof-policy-tests"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
+        }
+      ],
+      "verification": {
+        "role": "program",
+        "roots": [
+          {
+            "path": "tools/truth-history/src/main.rs",
+            "operation": "verify.truth-history"
+          }
+        ]
+      }
+    },
+    {
+      "path": "tools/truth-history/src/report_tests.rs",
+      "owner": "host",
+      "surface": "test",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
+        }
+      ]
+    },
+    {
+      "path": "tools/truth-history/src/shards.rs",
       "owner": "host-registrations",
       "surface": "product",
       "cost": "unmeasured",

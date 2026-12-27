@@ -8,9 +8,9 @@ use std::{env, fs, io::Write, thread, time::Duration};
 
 pub const CUTOVER: &str =
     "truth-release-b816f24b3df9d435e423276681801851a04962ddbbdcddaa775c219f564eb937";
-const RECORD: &str = "truth-release-publication.v1.json";
+pub(crate) const RECORD: &str = "truth-release-publication.v1.json";
 const PENDING: &str = "<!-- truth-public-admission-pending -->";
-const REPOSITORY: &str = "the-omega-institute/trureturing";
+pub(crate) const REPOSITORY: &str = "the-omega-institute/trureturing";
 const QUERY:&str="query=query($owner:String!, $name:String!, $endCursor:String) {
 repository(owner:$owner,name:$name) { releases(first:100,after:$endCursor) {
 nodes {tagName publishedAt isPrerelease isDraft description releaseAssets(first:4){nodes{name size digest}}}
@@ -18,14 +18,14 @@ pageInfo {hasNextPage endCursor}
 }}}";
 
 #[derive(Deserialize, Serialize)]
-struct Asset {
-    name: String,
-    size: u64,
-    digest: Option<String>,
+pub(crate) struct Asset {
+    pub(crate) name: String,
+    pub(crate) size: u64,
+    pub(crate) digest: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
-struct Assets {
-    nodes: Vec<Asset>,
+pub(crate) struct Assets {
+    pub(crate) nodes: Vec<Asset>,
 }
 
 #[derive(Deserialize)]
@@ -39,22 +39,22 @@ struct Row {
     release_assets: Assets,
 }
 
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize)]
 pub struct Release {
     #[serde(rename = "tagName")]
-    tag: String,
+    pub(crate) tag: String,
     pub source_commit: String,
     #[serde(skip)]
     pending: bool,
     #[serde(rename = "releaseAssets")]
-    assets: Assets,
+    pub(crate) assets: Assets,
 }
 
 #[derive(Deserialize)]
-struct Publication {
-    schema: String,
-    release_digest: String,
-    source_commit: String,
+pub(crate) struct Publication {
+    pub(crate) schema: String,
+    pub(crate) release_digest: String,
+    pub(crate) source_commit: String,
 }
 
 #[derive(Deserialize)]
@@ -290,10 +290,11 @@ pub fn write_history(mut output: impl Write, rows: &[MirrorEntry]) -> Result<()>
     Ok(())
 }
 
-// verus-boundary f1e234c19fbab52f3d405bab6eb2385243008f8c97e7c1132205d794c9d864b8 Decode arguments and write the selected file or workflow output.
+// verus-boundary 0797d78636ce2b8251fc2de76924f0230e9bc0e7b54e4aebfbdda221c0d86da1 Decode arguments and write the selected file or workflow output.
 pub fn run() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
     match args.as_slice() {
+        [cmd, rest @ ..] if cmd == "reports" => crate::downloads::run(rest)?,
         [cmd] if cmd == "history" => write_history(std::io::stdout().lock(), &history(&System)?)?,
         [cmd, source, files @ ..] if cmd == "select" && files.len() <= 1 => {
             let result = select(&System, source, !files.is_empty())?;
@@ -312,7 +313,7 @@ pub fn run() -> Result<()> {
                 writeln!(output, "existing={tag}")?;
             }
         }
-        _ => return Err("expected history or select SOURCE [FILE]".into()),
+        _ => return Err("expected reports, history or select SOURCE [FILE]".into()),
     }
     Ok(())
 }

@@ -3,9 +3,16 @@
 use vstd::prelude::*;
 
 #[cfg(not(verus_keep_ghost))]
+mod downloads;
+#[cfg(not(verus_keep_ghost))]
 mod network;
 #[cfg(not(verus_keep_ghost))]
 mod reader;
+mod report;
+#[cfg(test)]
+mod report_tests;
+#[cfg(not(verus_keep_ghost))]
+mod shards;
 #[cfg(test)]
 mod tests;
 
