@@ -25,13 +25,12 @@ fn code(status: ExitStatus) -> i32 {
         .unwrap_or_else(|| 128 + status.signal().unwrap_or(1))
 }
 
-// verus-boundary 63c737eb3e2a09f0d867819823c47ee450a6a69c4a030b5408c3063eab3ed799 Observe selected paths, file metadata and process results for the verified driver.
+// verus-boundary 411b4cef70ced0c2498385710274f0feee4a874fc2375bb399a4911b79a4ec16 Observe selected paths, file metadata and process results for the verified driver.
 pub fn run() -> io::Result<i32> {
     let args: Vec<_> = env::args_os().skip(1).collect();
-    let [scripts, temp, ..] = args.as_slice() else {
+    let [temp, assets, issuer, producer] = args.as_slice() else {
         return Err(io::Error::other("expected publisher arguments"));
     };
-    let scripts = Path::new(scripts);
     let temp = Path::new(temp);
     env::remove_var("GITHUB_OUTPUT");
     let selected = |key: &str| {
@@ -84,9 +83,10 @@ pub fn run() -> io::Result<i32> {
             ),
             Issue => (
                 code(
-                    Command::new("sh")
-                        .arg(scripts.join("issue.sh"))
-                        .args(&args)
+                    Command::new(issuer)
+                        .arg(temp)
+                        .arg(producer)
+                        .arg(assets)
                         .status()?,
                 ),
                 true,

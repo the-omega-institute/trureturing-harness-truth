@@ -271,15 +271,6 @@ mod codec {
             Ok(())
         }
     }
-    struct Measured(File, Sha256);
-    impl Read for Measured {
-        // verus-boundary 74a2a798fbd346ae24922cf5ae3f48e9226b34e424f1d1f6ceebc7f609f5935d Feed only bytes returned by the file reader to SHA-256.
-        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-            let n = self.0.read(buf)?;
-            self.1.update(&buf[..n]);
-            Ok(n)
-        }
-    }
     // verus-boundary 7f16d0ee573d2f90d9fd02f41187d2c574d5f1730a3f988524c145d57c4ecee7 Decode the published report framing while measuring its bytes.
     fn stream(rows: Rows<'_>, raw: &File) -> Result<String> {
         use serde::Deserializer;

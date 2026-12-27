@@ -847,7 +847,7 @@
       ]
     },
     {
-      "path": ".github/scripts/truth_release/issue.sh",
+      "path": ".github/scripts/truth_release/publish.py",
       "owner": "host",
       "surface": "product",
       "cost": "unmeasured",
@@ -855,18 +855,6 @@
         {
           "kind": "test-execution",
           "to": "test:rust-proof-policy-tests"
-        }
-      ]
-    },
-    {
-      "path": ".github/scripts/truth_release/publish.py",
-      "owner": "host",
-      "surface": "product",
-      "cost": "unmeasured",
-      "edges": [
-        {
-          "kind": "runtime-input",
-          "to": "file:.github/scripts/truth_release/build.sh"
         }
       ]
     },
@@ -1508,6 +1496,35 @@
     },
     {
       "path": "tools/truth-issuer/src/main.rs",
+      "owner": "host-registrations",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "test-execution",
+          "to": "test:rust-proof-policy-tests"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/scripts/truth_release/build.sh"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/truth-issuer.yml"
+        }
+      ],
+      "verification": {
+        "role": "program",
+        "roots": [
+          {
+            "path": "tools/truth-issuer/src/main.rs",
+            "operation": "verify.truth-issuer"
+          }
+        ]
+      }
+    },
+    {
+      "path": "tools/truth-issuer/src/package.rs",
       "owner": "host-registrations",
       "surface": "product",
       "cost": "unmeasured",
