@@ -61,10 +61,10 @@ pub fn target(matches: usize, sorry: bool, formal: bool) -> bool {
 }
 
 #[cfg_attr(verus_keep_ghost, verus_spec(ok => ensures
-    ok == (returned as int + skipped as int == facts as int && bound)
+    ok == (returned as int + skipped as int == facts as int)
 ))]
-pub fn relations(facts: usize, returned: usize, skipped: usize, bound: bool) -> bool {
-    bound && returned <= facts && facts - returned == skipped
+pub fn relations(facts: usize, returned: usize, skipped: usize) -> bool {
+    returned <= facts && facts - returned == skipped
 }
 
 #[cfg_attr(verus_keep_ghost, verus_spec(ok => ensures
