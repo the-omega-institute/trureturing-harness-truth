@@ -25,13 +25,14 @@ fn code(status: ExitStatus) -> i32 {
         .unwrap_or_else(|| 128 + status.signal().unwrap_or(1))
 }
 
-// verus-boundary 411b4cef70ced0c2498385710274f0feee4a874fc2375bb399a4911b79a4ec16 Observe selected paths, file metadata and process results for the verified driver.
+// verus-boundary 3e45235e822e9f64963b52e54849fb97654fa2582f68ce5409dd8f06e27a581f Read driver inputs and child results for first and advance. Forward the job output handle only to the issuer.
 pub fn run() -> io::Result<i32> {
     let args: Vec<_> = env::args_os().skip(1).collect();
     let [temp, assets, issuer, producer] = args.as_slice() else {
         return Err(io::Error::other("expected publisher arguments"));
     };
     let temp = Path::new(temp);
+    let output = env::var_os("GITHUB_OUTPUT");
     env::remove_var("GITHUB_OUTPUT");
     let selected = |key: &str| {
         env::var_os(key)
@@ -81,16 +82,16 @@ pub fn run() -> io::Result<i32> {
                 code(Command::new("make").arg("scribe-release").status()?),
                 true,
             ),
-            Issue => (
-                code(
-                    Command::new(issuer)
-                        .arg(temp)
-                        .arg(producer)
-                        .arg(assets)
-                        .status()?,
-                ),
-                true,
-            ),
+            Issue => {
+                let mut command = Command::new(issuer);
+                if let Some(path) = &output {
+                    command.env("GITHUB_OUTPUT", path);
+                }
+                (
+                    code(command.arg(temp).arg(producer).arg(assets).status()?),
+                    true,
+                )
+            }
             Exit(rc) => return Ok(rc),
         };
         if status == 0 && !ready {

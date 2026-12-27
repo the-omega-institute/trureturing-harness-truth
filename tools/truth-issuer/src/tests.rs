@@ -40,6 +40,42 @@ fn release(dir: &Path) -> (String, Vec<u8>) {
 }
 
 #[test]
+fn emit_only_the_completed_pair_and_propagate_output_failure() {
+    use policy::Stage;
+    let root = tempfile::tempdir().unwrap();
+    let dir = root.path().join("bundle");
+    let (id, record) = release(&dir);
+    let assets = root.path().join("assets");
+    let output = root.path().join("output");
+    fs::write(&output, b"previous=keep\n").unwrap();
+    let mut seq = issuer::Sequence(Stage::Package);
+    assert!(issuer::receipt(seq.0, &record, Some(&output)).is_err());
+    assert!(seq
+        .perform(Stage::Package, || package::publish(
+            &dir, &assets, "bad", &record
+        ))
+        .is_err());
+    assert!(issuer::receipt(seq.0, &record, Some(&output)).is_err());
+    assert_eq!(fs::read(&output).unwrap(), b"previous=keep\n");
+    let mut seq = issuer::Sequence(Stage::Package);
+    seq.perform(Stage::Package, || {
+        package::publish(&dir, &assets, &id, &record)
+    })
+    .unwrap();
+    assert!(issuer::receipt(seq.0, &[], Some(&output)).is_err());
+    assert!(issuer::receipt(seq.0, &record, Some(&dir)).is_err());
+    issuer::receipt(seq.0, &record, Some(&output)).unwrap();
+    let published = fs::read(assets.join(package::RECORD)).unwrap();
+    assert_eq!(
+        fs::read_to_string(output).unwrap(),
+        format!(
+            "previous=keep\nrecord_sha256={:x}\n",
+            Sha256::digest(published)
+        )
+    );
+}
+
+#[test]
 fn publish_exactly_two_assets_and_repeat_the_same_bytes() {
     let root = tempfile::tempdir().unwrap();
     let dir = root.path().join("bundle");

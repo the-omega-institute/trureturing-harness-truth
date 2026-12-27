@@ -170,7 +170,21 @@ mod codec {
         Ok((digest, record))
     }
 
-    // verus-boundary f663e11a042f8167eb1999e4c6fc8fe0eac1667f7a09e6cf12d520c7b801d648 Run the selected subprocesses with private paths and bind their returned payloads.
+    // verus-boundary 1b57370d0d6d526cfeca103ca304758da937991bf5e15f1e6ee34cb24db2bbac Append the SHA-256 of the packaged publication record to the selected output after may_emit.
+    pub(crate) fn receipt(stage: Stage, record: &[u8], output: Option<&Path>) -> Result<()> {
+        ensure(
+            policy::may_emit(stage, record.len()),
+            "incomplete publication",
+        )?;
+        if let Some(path) = output {
+            let mut file = fs::OpenOptions::new().append(true).open(path)?;
+            file.write_all(format!("record_sha256={}\n", hex(record)).as_bytes())?;
+            file.flush()?;
+        }
+        Ok(())
+    }
+
+    // verus-boundary aa8da288fc9cd946c817eeb92c5225809e222c59ce7af59948fa71857b7dd147 Run selected subprocesses without the output binding and pass observed package completion to receipt.
     pub fn run(
         tmp: &Path,
         producer: &str,
@@ -178,6 +192,9 @@ mod codec {
         reader: &Path,
         assets: &Path,
     ) -> Result<()> {
+        // Keep the output path away from Git, the Lean reader and the exporter.
+        let output = std::env::var_os("GITHUB_OUTPUT").map(PathBuf::from);
+        std::env::remove_var("GITHUB_OUTPUT");
         ensure(
             source::id(producer, 40) && writer.is_absolute() && reader.is_absolute(),
             "invalid producer or writer selection",
@@ -258,7 +275,7 @@ mod codec {
         seq.perform(Stage::Package, || {
             package::publish(&tmp.join("bundle"), assets, &release, &record)
         })?;
-        ensure(seq.0 == Stage::Complete, "incomplete publication")?;
+        receipt(seq.0, &record, output.as_deref())?;
         println!("TRUTH_RELEASE release_digest={release} source_commit={} unresolved_references={missed} out={}",source.commit,assets.display());
         Ok(())
     }

@@ -57,8 +57,14 @@ struct Store {
     files: BTreeMap<(String, String), Vec<u8>>,
     reads: RefCell<Vec<(String, String)>>,
     fail_previous: bool,
+    tree_requests: RefCell<Vec<String>>,
 }
 impl Source for Store {
+    fn prepare_index(&self, source: &str, producer: Option<&str>) -> Result<()> {
+        assert_eq!(producer, Some(commit('c').as_str()));
+        self.tree_requests.borrow_mut().push(source.to_owned());
+        Ok(())
+    }
     fn fetch(&self, v: &str, n: &str, to: &Path, optional: bool) -> Result<bool> {
         let key = (v.to_string(), n.to_string());
         self.reads.borrow_mut().push(key.clone());
@@ -88,7 +94,7 @@ impl Store {
     fn bundle(&mut self, raw: &[u8], full: bool, conflict: bool) -> Value {
         let id = hash(b"prior");
         let tag = format!("truth-release-{id}");
-        let record = json!({"schema":"truth-release-publication.v1","source_commit":commit('a'),
+        let record = json!({"schema":"truth-release-publication.v1","source_commit":commit('a'),"producer_commit":commit('c'),
                            "release_digest":format!("sha256:{id}")})
         .to_string();
         let mut rows = vec![
@@ -283,6 +289,7 @@ fn compatible_base_survives_zero_reused_rows_and_full_reuse_fetches_no_zip() {
         }
         s.old(prev);
         s.read(d.path(), &r).unwrap();
+        assert_eq!(*s.tree_requests.borrow(), [commit('a')]);
         assert_eq!(
             names(d.path(), "base/reuse.json"),
             json!(&["A", "N.B"][..count])
@@ -314,6 +321,7 @@ fn incompatible_incomplete_and_divergent_predecessors_have_distinct_outcomes() {
         s.old(prev);
         let d = tempfile::tempdir().unwrap();
         let result = s.read(d.path(), &r);
+        assert!(s.tree_requests.borrow().is_empty());
         if case < 3 {
             result.unwrap();
             assert!(!d.path().join("base").exists());
@@ -322,6 +330,71 @@ fn incompatible_incomplete_and_divergent_predecessors_have_distinct_outcomes() {
             assert!(result.is_err());
             untouched(d.path());
         }
+    }
+}
+
+#[test]
+fn blueprint_tree_is_only_fetched_for_a_valid_matching_producer() {
+    use crate::network::{Reply, Transport};
+    use std::{sync::Mutex, time::Duration};
+    struct Git(Mutex<Vec<(bool, Option<i32>)>>);
+    impl Transport for Git {
+        fn read(&self, program: &str, args: &[&str], timeout: Duration) -> Result<Reply> {
+            assert_eq!(program, "git");
+            let (fetch, code) = self.0.lock().unwrap().remove(0);
+            if fetch {
+                assert_eq!(
+                    args,
+                    [
+                        "fetch",
+                        "--no-tags",
+                        "--depth=1",
+                        "--filter=blob:none",
+                        "origin",
+                        &commit('a')
+                    ]
+                );
+                assert_eq!(timeout, Duration::from_secs(900));
+            } else {
+                assert_eq!(
+                    args,
+                    ["cat-file", "-e", &format!("{}^{{tree}}", commit('a'))]
+                );
+                assert_eq!(timeout, Duration::from_secs(120));
+            }
+            Ok(Reply {
+                code,
+                stdout: Vec::new(),
+                stderr: Vec::new(),
+            })
+        }
+        fn pause(&self, _: u64) {
+            panic!("unexpected Git retry")
+        }
+    }
+    let run = downloads::Public {
+        producer: commit('b'),
+        transport: Git(Mutex::new(vec![])),
+    };
+    let src = commit('a');
+    let pin = Some(run.producer.as_str());
+    run.prepare_index(&src, None).unwrap();
+    run.prepare_index(&src, Some(&commit('d'))).unwrap();
+    assert!(run.prepare_index("dev", pin).is_err());
+    let hit = (false, Some(0));
+    let missing = (false, Some(128));
+    let fetch = (true, Some(0));
+    for (calls, ok) in [
+        (vec![hit], true),
+        (vec![(false, None)], false),
+        (vec![(false, Some(2))], false),
+        (vec![missing, (true, Some(1))], false),
+        (vec![missing, fetch, missing], false),
+        (vec![missing, fetch, hit], true),
+    ] {
+        *run.transport.0.lock().unwrap() = calls;
+        assert_eq!(run.prepare_index(&src, pin).is_ok(), ok);
+        assert!(run.transport.0.lock().unwrap().is_empty());
     }
 }
 
@@ -351,15 +424,18 @@ fn production_download_arguments_and_process_failures_are_distinct() {
             panic!("curl owns its own retries")
         }
     }
-    let public = downloads::Public(Mock(Mutex::new(vec![
-        (Some(0), b"200"),
-        (None, b"timeout"),
-        (None, b"404"),
-        (Some(28), b"404"),
-        (Some(22), b"503"),
-        (Some(22), b"404"),
-        (Some(22), b"404"),
-    ])));
+    let public = downloads::Public {
+        producer: commit('b'),
+        transport: Mock(Mutex::new(vec![
+            (Some(0), b"200"),
+            (None, b"timeout"),
+            (None, b"404"),
+            (Some(28), b"404"),
+            (Some(22), b"503"),
+            (Some(22), b"404"),
+            (Some(22), b"404"),
+        ])),
+    };
     let get = |optional| {
         public.fetch(
             "tag-2",
@@ -375,7 +451,7 @@ fn production_download_arguments_and_process_failures_are_distinct() {
     }
     assert!(get(true).unwrap_err().to_string().contains("timed out"));
     assert!(get(true).unwrap());
-    assert!(public.0 .0.lock().unwrap().is_empty());
+    assert!(public.transport.0.lock().unwrap().is_empty());
 }
 
 #[test]
