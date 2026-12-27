@@ -48,6 +48,8 @@ jobs:
             .github/workflows/file-checks.yml
             .config/mise/conf.d/
           persist-credentials: true
+      - name: Install registered Chrono components
+        uses: $/.chrono-harness/ci/install
       - name: Bootstrap registered detector tools
         shell: bash
         run: |
@@ -85,6 +87,8 @@ jobs:
           fetch-depth: 0
           filter: blob:none
           persist-credentials: true
+      - name: Install registered Chrono components
+        uses: $/.chrono-harness/ci/install
       - name: Bootstrap registered tools
         shell: bash
         run: |
@@ -135,6 +139,8 @@ jobs:
           fetch-depth: 0
           filter: blob:none
           persist-credentials: true
+      - name: Install registered Chrono components
+        uses: $/.chrono-harness/ci/install
       - name: Bootstrap registered tools
         shell: bash
         run: |
@@ -168,6 +174,8 @@ jobs:
           ref: ${{ inputs.candidate || github.sha }}
           fetch-depth: 0
           persist-credentials: true
+      - name: Install registered Chrono components
+        uses: $/.chrono-harness/ci/install
       - name: Bootstrap registered tools
         shell: bash
         run: |
