@@ -138,8 +138,8 @@ fn unpack(path: &Path, dir: &Path) -> Result<bool> {
     Ok(report::complete(&seen))
 }
 
-// verus-boundary 24085e6788df655f03fdf8877cdd27b6037e92e3334303e99393928e19b72308 Read the source checkout's Inspector pin for the wire contract shared with the Lean assembly command.
-fn wire(pin: &Path) -> Result<()> {
+// verus-boundary 47511dcb86e7246414990594aa9016860118aafa97cfd559ceacaa7381ead77c Read the source checkout's Inspector pin for the wire contract shared with the Lean assembly command.
+pub fn wire(pin: &Path) -> Result<()> {
     let profile: toml::Table = toml::from_str(&fs::read_to_string(pin)?)?;
     let inspector = profile
         .get("tools")
@@ -150,9 +150,17 @@ fn wire(pin: &Path) -> Result<()> {
     let directory = inspector
         .and_then(|v| v.get("bin_path"))
         .and_then(|v| v.as_str());
+    // Both protected builders run on Linux ARM64. Identify the source-selected
+    // codec by its release digest even when qualifying the builder on macOS.
+    let checksum = inspector
+        .and_then(|v| v.get("platforms"))
+        .and_then(|v| v.get("linux-arm64"))
+        .and_then(|v| v.get("checksum"))
+        .and_then(|v| v.as_str());
     if !report::codec(
         directory == Some("tools/lean-inspector"),
         version == Some("0.1.0-alpha.1"),
+        checksum == Some("sha256:3cd04fce82e39ebd6cf18726b31381bb13596a5a6bc3edf7f365ac4a38367080"),
     ) {
         return Err("unsupported source Inspector report encoding".into());
     }

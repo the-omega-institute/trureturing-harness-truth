@@ -156,10 +156,10 @@ pub fn downloaded(success: bool, optional: bool, http_error: bool, missing: bool
 }
 
 #[cfg_attr(verus_keep_ghost, verus_spec(ok => ensures
-    ok == (directory && version)
+    ok == (directory && version && pinned)
 ))]
-pub fn codec(directory: bool, version: bool) -> bool {
-    directory && version
+pub fn codec(directory: bool, version: bool, pinned: bool) -> bool {
+    directory && version && pinned
 }
 
 #[derive(PartialEq, Eq, Debug)]

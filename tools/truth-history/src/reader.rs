@@ -290,11 +290,12 @@ pub fn write_history(mut output: impl Write, rows: &[MirrorEntry]) -> Result<()>
     Ok(())
 }
 
-// verus-boundary 0797d78636ce2b8251fc2de76924f0230e9bc0e7b54e4aebfbdda221c0d86da1 Decode arguments and write the selected file or workflow output.
+// verus-boundary 687896a32092e2b80d52f7f2bc8243327d097b87fedd8fddb98c4dc38851b5a5 Decode arguments and write the selected file or workflow output.
 pub fn run() -> Result<()> {
     let args: Vec<_> = env::args().skip(1).collect();
     match args.as_slice() {
         [cmd, rest @ ..] if cmd == "reports" => crate::downloads::run(rest)?,
+        [cmd, rest @ ..] if cmd == "assemble" => crate::handoff::run(rest)?,
         [cmd] if cmd == "history" => write_history(std::io::stdout().lock(), &history(&System)?)?,
         [cmd, source, files @ ..] if cmd == "select" && files.len() <= 1 => {
             let result = select(&System, source, !files.is_empty())?;
@@ -313,7 +314,7 @@ pub fn run() -> Result<()> {
                 writeln!(output, "existing={tag}")?;
             }
         }
-        _ => return Err("expected reports, history or select SOURCE [FILE]".into()),
+        _ => return Err("expected assemble, reports, history or select SOURCE [FILE]".into()),
     }
     Ok(())
 }
